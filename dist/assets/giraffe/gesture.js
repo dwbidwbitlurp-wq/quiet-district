@@ -57,7 +57,7 @@ const DIGITS=[
   [.045,.071,.037,.068,.015,.026]
 ];
 
-function fingers(T,mesh) {
+function fingers(T,mesh,pull) {
   const geo=mesh.geometry,p=geo.attributes.position,n=geo.attributes.normal;
   const rest=p.array.slice(),normal=n.array.slice(),points=[];
   let fingertip=0,nearest=Infinity;
@@ -92,6 +92,7 @@ function fingers(T,mesh) {
   return (time,open,hold,grip=0,tip)=>{
     // Let the index uncurl before the little finger when offering a palm.
     // A precise pinch on paper uses its own timing and a tracked fingertip.
+    pull.value=sat(grip+.33*(1-open));
     const opening=tip?0:4*open*(1-open);
     for(let i=0;i<5;i++){
       tension[i]=(1-open)*(.33-.038*i)+.038*sin(time*1.83+i*.81)+.024*hold*cos(time*1.1+i)
@@ -114,6 +115,70 @@ function fingers(T,mesh) {
   };
 }
 
+// The repaired palm and the waxed sleeve share one WebGL program. Keep the
+// pressure masks in the glove's rest space: painted seams must not slide as
+// the knuckles bend. We reuse the filtered stitch colour as shallow relief,
+// so an oblique view has no extra imagery or high-frequency screen noise.
+function weather(T,mesh,leather,pull){
+  const geo=mesh.geometry,mat=mesh.material;
+  const {position:p,normal:n,uv}=geo.attributes;
+  const wear=new Float32Array(p.count*3);
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),nz=n.getZ(i),j=3*i;
+    if(leather){
+      const back=smooth(-.04,-.82,nz),edge=1-abs(nz);
+      const palm=smooth(.05,.81,nz),cuff=smooth(-.019,-.046,y);
+      const joint=min(abs(y-.116-.17*x),abs(y-.149-.11*x));
+      const bend=smooth(.017,.004,joint)*smooth(.047,.031,x);
+      const web=smooth(.016,.004,abs(y-.092))*edge;
+      wear[j]=1+.065*back-.13*cuff-.105*web;
+      wear[j+1]=.42+.45*back+.29*edge+.11*smooth(.115,.173,y);
+      wear[j+2]=(.19*back-.21*palm)*bend;
+    }else{
+      const v=uv.getY(i),knit=smooth(.155,.12,v);
+      const hem=smooth(.048,.014,abs(v-.129));
+      wear[j]=1-.16*hem-.09*smooth(.03,.003,v);
+      wear[j+1]=.54-.37*knit+.15*abs(n.getY(i));
+      wear[j+2]=-.069*hem;
+    }
+  }
+  geo.setAttribute('wear',new T.BufferAttribute(wear,3));
+  mat.customProgramCacheKey=()=> 'meadow-stitch-1';
+  mat.onBeforeCompile=shader=>{
+    shader.uniforms.uPull=pull;
+    shader.uniforms.uLeather={value:leather?1:0};
+    shader.vertexShader='attribute vec3 wear; varying vec3 vWear;\n'+shader.vertexShader
+      .replace('#include <begin_vertex>','#include <begin_vertex>\n vWear=wear;');
+    shader.fragmentShader='uniform float uPull,uLeather; varying vec3 vWear;\n'+shader.fragmentShader
+      .replace('#include <normal_fragment_maps>',`
+        #include <normal_fragment_maps>
+        diffuseColor.rgb *= vWear.x + vWear.z*uPull;
+        #ifdef USE_MAP
+          float height = sqrt(max(0.,dot(sampledDiffuseColor.rgb,vec3(.50,.37,.13))));
+          float rub = smoothstep(.165,.52,height);
+          diffuseColor.rgb *= .90+.19*rub;
+          roughnessFactor = mix(.96-.09*rub,.89-.26*rub,uLeather);
+          vec3 dx = -dFdx(vViewPosition), dy = -dFdy(vViewPosition);
+          vec3 slope = dx*dFdx(height)/(.00000036+dot(dx,dx))
+                     + dy*dFdy(height)/(.00000036+dot(dy,dy));
+          slope -= normal*dot(normal,slope);
+          normal = normalize(normal-slope*mix(.00041,.00063,uLeather));
+        #endif
+      `)
+      .replace('#include <opaque_fragment>',`
+        // A broad reflection from above, limited by the actual light
+        // reaching the leather. No emissive outline inside a dark room.
+        vec3 ray=inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix);
+        float sky=smoothstep(-.52,.83,ray.y);
+        float edge=1.-saturate(dot(normal,geometryViewDir));
+        float wax=vWear.y*((.052+.13*sky)*edge*edge+.034*sky*sky);
+        vec3 bounce=max(totalDiffuse,vec3(0.));
+        outgoingLight+=vec3(.72,.86,1.)*min(sqrt(bounce),bounce*4.4)*wax;
+        #include <opaque_fragment>
+      `);
+  };
+}
+
 export function buildGesture(ctx,animal,face,lite,makeMesh) {
   const T=ctx.THREE,cam=ctx.camera;
   if(!cam?.isPerspectiveCamera)return null;
@@ -126,11 +191,13 @@ export function buildGesture(ctx,animal,face,lite,makeMesh) {
     mesh.receiveShadow=false;mesh.castShadow=false;mesh.frustumCulled=false;
   }
   hand.material.roughness=.81;
+  const pull={value:0};
   if(!ctx.software&&!ctx.renderer?.software){
     hand.material.userData.albedoScale=1.38;
     coat.material.userData.albedoScale=1.48;
+    weather(T,hand,true,pull);weather(T,coat,false,pull);
   }
-  const bend=fingers(T,hand);
+  const bend=fingers(T,hand,pull);
   const axis=new T.Vector3(),across=new T.Vector3(),normal=new T.Vector3();
   const matrix=new T.Matrix4(),point=new T.Vector3(),tip=new T.Vector3();
   let startX=0,startZ=0,stopped=0,offset=0,below=0,aside=0;

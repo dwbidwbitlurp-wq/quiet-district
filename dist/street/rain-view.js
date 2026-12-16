@@ -5,6 +5,7 @@ import {STRATA,VAPOR_LINEAR} from '../atmosphere/volume.js';
 // puddle are not at the same depth. Follow each reflected ray from the
 // actual wet pixel to those surfaces before addressing the local panorama.
 const vehicle=CAR_PLOTS.find(p=>p.id==='moss');
+const saloon=CAR_PLOTS.find(p=>p.id==='silver');
 const c=Math.cos(vehicle.yaw),s=Math.sin(vehicle.yaw);
 const a=vehicle.w*.5,b=vehicle.d*.5,roof=1.85,wall=3.749;
 const [front,,centre,core,edge,floor,top,sigma]=STRATA.street;
@@ -66,6 +67,19 @@ export const streetRay= `
     float face=smoothstep(-.2,.2,min(leave.x,leave.y)-hit)*
       (1.-smoothstep(${n(roof-.218)},${n(roof+.182)},ray.y*hit));
     return mix(horizon,hit,face);
+  }
+  // A near-frontal ray hits the radiator before it reaches the opposite
+  // wall. Feather the rounded shoulders back to the wider panorama.
+  vec2 lowPanel(vec2 point,vec3 ray){
+    vec2 axis=vec2(${n(Math.sin(saloon.yaw))},${n(Math.cos(saloon.yaw))});
+    vec2 delta=point-vec2(${n(saloon.x)},${n(saloon.z)});
+    float incidence=-dot(ray.xz,axis);
+    float hit=(dot(delta,axis)-${n(saloon.d*.5+.068)})/max(.10,incidence);
+    float side=dot(delta+ray.xz*hit,vec2(axis.y,-axis.x));
+    float face=smoothstep(.64,.84,incidence)*smoothstep(.055,.218,hit)*
+      (1.-smoothstep(.675,.853,.018+hit*ray.y))*
+      (1.-smoothstep(${n(saloon.w*.42)},${n(saloon.w*.50)},abs(side)));
+    return vec2(hit,face);
   }
   float streetHaze(vec2 point,vec3 ray,float d) {
     if(ray.z>=-.4||point.y+ray.z*d>=${n(front)})return 0.;

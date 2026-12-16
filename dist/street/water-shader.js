@@ -27,7 +27,7 @@ export function prepareWater(b,motion){
         streetTime:motion.time,streetActive:motion.active,streetWave:{value:motion.waves},
         streetHorizon:{value:horizon},streetBank:{value:mat.userData.softwareBank},
         streetBlocks:{value:mat.userData.softwareBlockReflection},streetWind:{value:wind},
-        streetMirror:mirror.map,streetProjection:mirror.matrix,streetReflect:mirror.amount,
+        streetMirror:mirror.map,streetProjection:mirror.matrix,streetReflect:mirror.amount,streetDrift:mirror.drift,
         streetLamp:lamp,streetAxis:axis
       });
       if(deep&&herd){
@@ -52,7 +52,7 @@ export function prepareWater(b,motion){
 
 const waterHeader=`
 varying vec3 quietWorld,quietProbe;
-uniform float streetTime,streetActive,streetReflect,streetLamp;
+uniform float streetTime,streetActive,streetReflect,streetLamp,streetDrift;
 uniform vec3 streetAxis;
 uniform sampler2D streetCrossing;
 uniform float streetHerd;
@@ -118,7 +118,18 @@ function waterLight(deep){
   vec3 env;
   ${deep?`env=textureGrad(streetHorizon,bearing,gx,gy).rgb;`
   :`if(quietProbe.z<.5)env=textureGrad(streetHorizon,bearing,gx,gy).rgb;
-  else env=waterStrip(bearing,quietProbe.z,gx,gy);`}
+  else env=waterStrip(bearing,quietProbe.z,gx,gy);
+  if(quietProbe.z<.5&&ray.x<-.55&&(streetDrift>.0||streetReflect<.999)){
+    vec2 grille=lowPanel(uv0,ray);
+    if(grille.y>.001){
+      if(streetReflect<.999){
+        vec3 panel=vec3(offset.x,-.081,offset.y)+ray*grille.x;
+        float lod=clamp(log2(max(.01,footprint*174.)),.75,3.8);
+        env=mix(env,textureLod(streetHorizon,waterBearing(panel),lod).rgb,grille.y);
+      }
+      reach=mix(reach,grille.x,grille.y);
+    }
+  }`}
 
   float localShade=0.;
   ${deep?`
@@ -153,7 +164,8 @@ function waterLight(deep){
   // The projected pass contains true geometry and moving silhouettes.
   // Sample the previous camera's ray rather than today's screen position.
   if(streetReflect>.0){
-    vec4 mirrorPoint=streetProjection*vec4(quietWorld+ray*travel,1.);
+    float depth=${deep?'travel':'mix(travel,reach,streetDrift)'};
+    vec4 mirrorPoint=streetProjection*vec4(quietWorld+ray*depth,1.);
     vec2 tap=mirrorPoint.xy/max(.01,mirrorPoint.w);
     float weight=streetReflect*(1.-smoothstep(.86,1.,max(abs(tap.x),abs(tap.y))));
     if(weight>0.)env=mix(env,texture2D(streetMirror,tap*.5+.5).rgb,weight);

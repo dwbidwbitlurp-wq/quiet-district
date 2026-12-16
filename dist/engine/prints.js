@@ -13,7 +13,7 @@ const tag=(name,text,css)=>{const el=document.createElement(name);el.className=c
 // later. Leaving the camera or losing WebGL invalidates that exact shot. A
 // stale encoder must never open a dialog or unlock a new shot in progress.
 export function createShutter(ctx,controls,show,expose=capturePhoto) {
-  let revision=0,busy=false;
+  let revision=0,busy=false,active=null;
   function setBusy(v){
     busy=v;
     for(const button of controls){
@@ -27,16 +27,19 @@ export function createShutter(ctx,controls,show,expose=capturePhoto) {
   }
   function cancel(){
     revision++;
+    active?.abort();active=null;
     if(busy)setBusy(false);
   }
   async function take(){
     if(busy||ctx.mode!=='photo')return;
     const token=++revision;
+    const request=typeof AbortController==='function'?new AbortController():null;active=request;
     setBusy(true);
     try{
-      const photograph=expose(ctx),page=photoPage(ctx);
+      const photograph=expose(ctx,request?.signal),page=photoPage(ctx);
       const shot=await photograph;
       if(token!==revision||ctx.mode!=='photo')return;
+      active=null;
       // The modal opens synchronously; IndexedDB readiness must not block
       // the next exposure if the player immediately dismisses the modal.
       setBusy(false);
@@ -49,6 +52,7 @@ export function createShutter(ctx,controls,show,expose=capturePhoto) {
         ctx.notify('Не удалось подготовить снимок. Попробуйте ещё раз.');
       }
     }finally{
+      if(active===request)active=null;
       if(token===revision&&busy)setBusy(false);
     }
   }

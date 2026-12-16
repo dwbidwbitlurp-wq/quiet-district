@@ -80,7 +80,7 @@ function legs(rest,mirror) {
 // finish steps are shortened to reach a quiet, four-footed standing pose.
 const phase=[-.2,-.06,.3,.44],hoofOrder=[2,0,3,1];
 const stagger=[-.136,.144,.136,-.145];
-const EASE=1.04;
+const EASE=1.04,SWING=.30;
 // Shrink the leading and trailing steps instead of stretching a foreleg
 // from its last contact point when the body slows to a halt.
 function anchor(s,leg,scale,end,total) {
@@ -98,7 +98,7 @@ function steps(feet,travel,total,stride,scale,q,end,pitch) {
       const from=cycle===0?0:anchor(start-.35,leg,scale,end,total);
       const to=cycle===last?total:anchor(start+.65,leg,scale,end,total);
       const depart=max(0,start);
-      const u=sat((q-depart)/(min(end,start+.3)-depart));
+      const u=sat((q-depart)/(min(end,start+SWING)-depart));
       plant=from+(to-from)*smooth(u);
       lift=sin(PI*u)**2*sat((to-from)/stride);
       angle=lift*(.039+.39*sin(TAU*u));
@@ -199,7 +199,13 @@ function pose(T,mesh,calf,ground,shadow) {
     const travel=total*walkDistance(q,cycles,EASE);
     const cycle=TAU*q;
     const walk=smooth(min(q,cycles-q)/EASE);
-    const roll=.032*walk*sin(cycle+.85),bob=.019*walk*sin(2*cycle+1.30);
+    // At mid-swing the opposite feet support the body. The forequarters
+    // carry more weight. The calf uses a mirrored mesh, so its first pair
+    // leaves the ground on the other side. Keep the standing pose intact.
+    const hind=cos(cycle-TAU*(phase[0]+SWING*.5));
+    const fore=cos(cycle-TAU*(phase[1]+SWING*.5));
+    const roll=(calf?1:-1)*.036*walk*(.35*hind+.65*fore);
+    const bob=.019*walk*sin(2*cycle+1.30);
     mesh.position.set(start-travel,height+bob*sy,z+roll*sz);
     p.set(rest);n.set(normal);
     const scan=smooth((time-9.6)/2.4);

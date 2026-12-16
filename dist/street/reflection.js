@@ -7,7 +7,7 @@
 import {PUDDLES} from './layout.js';
 
 const clamp=(x,low,high)=>Math.max(low,Math.min(high,x));
-const noWater=()=>({map:{value:null},matrix:{value:null},amount:{value:0}});
+const noWater=()=>({map:{value:null},matrix:{value:null},amount:{value:0},drift:{value:0}});
 const CITY_HEIGHT=.018, PARK_HEIGHT=.012;
 const BLEND_TIME=.19;
 const ease=t=>t*t*(3-2*t);
@@ -149,7 +149,7 @@ export function makeReflection(b){
     ready=true;
   }
   function release(){
-    layer.map.value=null;layer.amount.value=0;
+    layer.map.value=null;layer.amount.value=0;layer.drift.value=0;
     target?.dispose();target=null;previousT=-1;
   }
   function invalidate(){release();failed=false;blendT=-1;}
@@ -213,6 +213,7 @@ export function makeReflection(b){
 
   root.updateWater=()=>{
     const prior=layer.amount.value;
+    layer.drift.value=0;
     layer.amount.value=0;
     const photo=ctx.mode==='photo',t=ctx.elapsed||0;
     if(ctx.quality!=='high'||ctx.settings?.battery||failed||camera.position.y<=.1){
@@ -246,6 +247,7 @@ export function makeReflection(b){
           (delta-.09)/.47,(turn-.0011)/.0066);
         if(fade<1){
           layer.amount.value=Math.min(prior,blendFrom*(1-ease(fade)));
+          layer.drift.value=Math.min(1,delta*1600);
           return;
         }
       }
@@ -264,7 +266,12 @@ export function makeReflection(b){
       // The cached projection stays attached to the world during a pan.
       // Let out-of-frame rays fall through to their local panorama.
       if((steady&&(!animate||age<.29))||(!photo&&age<.105)){
-        if(delta<1.6&&turn<.018)layer.amount.value=gain;
+        if(delta<1.6&&turn<.018){
+          layer.amount.value=gain;
+          // Rotation is exact without parallax. Use the local hit depth
+          // only while the mirror is held across a translation.
+          if(!photo)layer.drift.value=Math.min(1,delta*1600);
+        }
         return;
       }
     }

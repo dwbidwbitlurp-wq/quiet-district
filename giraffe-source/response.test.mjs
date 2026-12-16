@@ -148,3 +148,39 @@ test('the eight hooves tip in flight but return fully flat at every landing',()=
   }
   assert(feet.every(f=>f.minimum<-.026&&f.maximum>.017));
 });
+
+test('both mirrored walkers lean over their planted feet, not the airborne pair',t=>{
+  const {a,ctx}=meadow();
+  ctx.settings.motion=true;ctx.found.add('giraffe');
+  ctx.camera.position.set(-13,1.64,-66);ctx.camera.lookAt(-7.25,2.77,-72.2);
+  const {adult,calf,update}=a.crossing;update(0,0);
+  const actors=[adult,calf].map(mesh=>{
+    const p=mesh.geometry.attributes.position,feet=[[],[],[],[]],chest=[];
+    for(let i=0;i<silhouette.headStart;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+      if(y<.01)feet[(x<0?1:0)+(z<0?2:0)].push(i);
+      if(x<-.29&&x>-.92&&y>2.18&&y<2.45)chest.push(i);
+    }
+    assert(chest.length&&feet.every(sole=>sole.length));
+    const centre=()=>mesh.position.z+mesh.scale.z*chest.reduce((s,i)=>s+p.getZ(i),0)/chest.length;
+    return {mesh,p,feet,centre,rest:centre(),supports:[0,0]};
+  });
+  for(let i=1;i<=450;i++){
+    update(1/60,i/60);
+    if(i<120)continue;
+    for(const actor of actors){
+      const {mesh,p,feet,centre,rest,supports}=actor;
+      const y=feet.map(sole=>mesh.position.y-.67+mesh.scale.y*
+        (sole.reduce((s,k)=>s+p.getY(k),0)/sole.length-.003));
+      for(const pair of [0,2]){
+        const other=2-pair;
+        if(Math.max(y[pair],y[pair+1])>.0002||Math.min(y[other],y[other+1])<.018)continue;
+        const amount=(centre()-rest)*(pair===0?1:-1);
+        assert(amount>.001&&amount<.045,mesh.name+' misplaced weight at '+i+' / 60 s');
+        supports[pair/2]++;
+      }
+    }
+  }
+  t.diagnostic(JSON.stringify(actors.map(a=>a.supports)));
+  assert(actors.every(a=>a.supports.every(n=>n>12)));
+});

@@ -1,6 +1,7 @@
 import {resolutionTarget} from './cadence.js';
 import {clamp} from './physics.js';
 import {prepareSurfaces} from './surfaces.js';
+import {canOffloadStill,encodeStill} from './photo-encode.js';
 const $ = id => document.getElementById(id);
 const PRESETS = {
   low:{density:.77,pixels:980000,soft:.62,photo:1.2},
@@ -274,9 +275,10 @@ export function releaseStill(canvas,view) {
 
 /** The source canvas is drawn synchronously before encoding: WebGL is free
  * to discard its previous frame and no HUD layer can enter the file. */
-export async function capturePhoto(ctx) {
+export async function capturePhoto(ctx,signal) {
   ctx.profile?.fit?.();
   const view=ctx.renderer.domElement;
+  const offload=!ctx.software&&canOffloadStill();
   ctx.player.syncCamera(ctx.settings);
   prepareView(ctx,0);
   let shot;
@@ -289,21 +291,14 @@ export async function capturePhoto(ctx) {
       ctx.lens.render(true);
       shot=document.createElement('canvas');
       shot.width=view.width;shot.height=view.height;
-      const c=shot.getContext('2d',{alpha:false});
+      const options=offload?{alpha:false,willReadFrequently:true}:{alpha:false};
+      const c=shot.getContext('2d',options);
       if(!c||!shot.width||!shot.height||c.isContextLost?.())throw new Error('Снимок недоступен');
       c.drawImage(view,0,0);
       if(c.isContextLost?.())throw new Error('Снимок недоступен');
     }
     const {width,height}=shot;
-    const blob=await new Promise((resolve,reject)=>{
-      // toBlob may be queued behind a WebGL resolve or a phone background
-      // transition. The controller already invalidates a late result on
-      // cancel, so give the encoder time without blocking other photo controls.
-      const timer=setTimeout(()=>reject(new Error('Обработка кадра прервана')),30000);
-      try{
-        shot.toBlob(image=>{clearTimeout(timer);resolve(image);},'image/jpeg',.94);
-      }catch(error){clearTimeout(timer);reject(error);}
-    });
+    const blob=await encodeStill(shot,{offload,signal});
     if(!blob)throw new Error('Браузер не смог сохранить кадр');
     const name='Тихий район — '+new Date().toISOString().slice(0,19).replaceAll(':','-')+'.jpg';
     // The actual save is initiated by pressing an ordinary download link.

@@ -20,6 +20,15 @@ const smooth=(a,b,x)=>{
   return t*t*(3-2*t);
 };
 const fract=x=>x-Math.floor(x);
+
+// The same parlor dust is seen at very different distances. A view
+// down the whole alley should not accumulate an interior-strength
+// sheet in front of the distant park. Keep the inside profile intact.
+const PARLOR_VIEW=Object.freeze({park:-33.9,opening:-28.87,approach:-18.4,street:-10.7,suppression:.84});
+export function parlorObserverGain(z) {
+  const v=PARLOR_VIEW;
+  return (.1+.9*smooth(v.park,v.opening,z))*(1-v.suppression*smooth(v.approach,v.street,z));
+}
 const planar=1.15;
 const first=BREACH_LINTEL[0],last=BREACH_LINTEL.at(-1);
 export function breachTransmission(x,y,soft=.087) {
@@ -60,6 +69,13 @@ export function northReflectedFlux(x,y) {
 }
 
 const gl=n=>Number.isInteger(n)?n+'.0':String(n);
+export const parlorObserverGLSL=`
+  float parlorObserverGain(float z){
+    float park=smoothstep(${gl(PARLOR_VIEW.park)},${gl(PARLOR_VIEW.opening)},z);
+    float fromStreet=smoothstep(${gl(PARLOR_VIEW.approach)},${gl(PARLOR_VIEW.street)},z);
+    return mix(.1,1.,park)*(1.-${gl(PARLOR_VIEW.suppression)}*fromStreet);
+  }
+`;
 const lintel=BREACH_LINTEL.slice(1).map(([x,y],i)=>{
   const [a,b]=BREACH_LINTEL[i];
   return `if(x<${gl(x)})return mix(${gl(b)},${gl(y)},clamp((x-${gl(a)})/${gl(x-a)},0.,1.));`.replaceAll('x--','x+');

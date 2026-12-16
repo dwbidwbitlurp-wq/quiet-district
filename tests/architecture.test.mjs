@@ -3,10 +3,22 @@ import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.js';
 import {Forge} from '../dist/street/forge.js';
 import {quarter} from '../dist/street/architecture.js';
-import {BREACH_LINTEL,SASH_CENTRES,breachTransmission,missingPane,sashFlux,northReflectedFlux} from '../dist/inside/apertures.js';
+import {BREACH_LINTEL,SASH_CENTRES,breachTransmission,missingPane,sashFlux,northReflectedFlux,parlorObserverGain} from '../dist/inside/apertures.js';
 import {PARLOR_AIR} from '../dist/inside/scattering.js';
 import {illuminateAir} from '../dist/software/beams.js';
 import {cameraFrame} from '../dist/software/raster.js';
+
+test('parlor sheets fade from the distant alley, not from either inside view',()=>{
+  assert.equal(parlorObserverGain(-25.5),1,'front windows');
+  assert.equal(parlorObserverGain(-25.797),1,'ceiling fan');
+  assert.equal(parlorObserverGain(-18.4),1,'near entrance');
+  assert.ok(Math.abs(parlorObserverGain(-3.96)-.16)<1e-9,'distant alley');
+  assert.equal(parlorObserverGain(-42.006),.1,'existing park-facing shade');
+  for(let i=0;i<154;i++){
+    const z=-18.4+i*.05,a=parlorObserverGain(z),b=parlorObserverGain(z+.05);
+    assert.ok(a>=b&&a-b<.009,'soft movement into exterior at '+z);
+  }
+});
 
 test('Willow’s street-facing apertures have dark recessed backing, not glass pasted onto plaster',()=>{
   const scene=new THREE.Scene();

@@ -261,3 +261,24 @@ test('a stale hold never bleeds into a new lens, light, mode or reduced-motion v
   assert.equal(layer.amount.value,0);assert.equal(layer.map.value,null);
   root.disposeWater();
 });
+
+test('only translated cached frames use a near-object hit for reprojection',()=>{
+  const {ctx,root,layer,seen}=fixture();
+  root.updateWater();
+  assert.equal(layer.drift.value,0);
+  ctx.elapsed+=.021;
+  ctx.camera.rotateY(.015);
+  root.updateWater();
+  assert.equal(layer.drift.value,0);
+  ctx.elapsed+=.041;
+  ctx.camera.position.x+=.22;
+  root.updateWater();
+  assert.equal(seen.length,1);
+  assert.equal(layer.drift.value,1);
+  ctx.elapsed+=.122;root.updateWater();
+  assert.equal(layer.drift.value,0);
+  assert.equal(seen.length,2);
+  ctx.mode='photo';ctx.camera.position.x+=.15;
+  root.updateWater();assert.equal(layer.drift.value,0);
+  root.disposeWater();assert.equal(layer.drift.value,0);
+});

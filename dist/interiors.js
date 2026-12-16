@@ -7,7 +7,7 @@
  */
 
 import {bakeRoomShadows,roomShadeGLSL} from './inside/shadow.js';
-import {BREACH_LINTEL,SASH_CENTRES,SASH_WIDTH,SASH_HEIGHT,SASH_SILL,missingPane,roomAperturesGLSL} from './inside/apertures.js';
+import {BREACH_LINTEL,SASH_CENTRES,SASH_WIDTH,SASH_HEIGHT,SASH_SILL,missingPane,parlorObserverGLSL,roomAperturesGLSL} from './inside/apertures.js';
 import {parlorAirGLSL} from './inside/scattering.js';
 
 const TIMBER=0, LIME=1, BRICK=2, PLANKS=3, SMEAR=4, METAL=5, FABRIC=6, GRIT=7,
@@ -775,6 +775,7 @@ function accents(T,group){
           varying vec2 screenUv;
           varying vec3 data;
           varying vec3 wpos;
+          ${parlorObserverGLSL}
           void main(){
             vec2 p=vec2(screenUv.x,screenUv.y*2.-1.);
             float a=data.y;
@@ -783,8 +784,9 @@ function accents(T,group){
               a*=1.-smoothstep(.19,1.,pow(abs(p.x),3.)+pow(abs(p.y),3.));
             } else {
               c=mix(vec3(1.,.666,.269),vec3(.999,.958,.804),data.z);
-              // Looking back from the bright park, the parlor appears dark.
-              if(wpos.x<0.)a*=mix(.1,1.,smoothstep(-33.9,-28.87,cameraPosition.z));
+              // The far exterior view keeps the actual exit legible.
+              // Near and interior views retain their authored shafts.
+              if(wpos.x<0.)a*=parlorObserverGain(cameraPosition.z);
               // Suspended moisture scatters a little extra light when
               // sighting along the shaft, but not when looking from outdoors.
               if(wpos.x< -6.31&&data.z>.82){

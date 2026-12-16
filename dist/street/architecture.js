@@ -1143,10 +1143,32 @@ function bridge(b,r) {
         prev=point;
       }
     }
-    for(let s of [-1,1]){
+    for(const s of [-1,1]){
       b.beam('metal',0x645840,[s*7.948,-2.487,1.204],[s*5.427,-.512,1.204],.176,.224);
-      b.beam('metal',0x645840,[s*7.948,-2.487,-1.204],[s*5.427,-.512,-1.204],.176,.224);
+      if(s<0)b.beam('metal',0x645840,[s*7.948,-2.487,-1.204],[s*5.427,-.512,-1.204],.176,.224);
     }
+    // The leg above the shutter tore away; the open steel section stops
+    // clear of the door. Only the last few centimetres of the brace deform.
+    const toe=[7.948,-2.487,-1.204],deck=[5.427,-.512,-1.204];
+    const dx=deck[0]-toe[0],dy=deck[1]-toe[1],length=Math.hypot(dx,dy);
+    const tx=dx/length,ty=dy/length;
+    function corners(o,cut,scale=1){
+      return [1,1,-1,-1].map((s,i)=>[
+        o[0]+tx*cut[i]+ty*s*.112*scale,
+        o[1]+ty*cut[i]-tx*s*.112*scale,
+        o[2]+(i===0||i===3?.088:-.088)*scale
+      ]);
+    }
+    const end=corners(toe,[.013,.126,.091,.143]);
+    const back=corners(deck,[0,0,0,0]);
+    const bore=corners(toe,[.211,.211,.211,.211],.67);
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4;
+      b.face('metal',0x645840,[end[i],end[j],back[j],back[i]]);
+      b.face('metal',i===1?0x79674c:0x5b5040,[end[j],end[i],bore[i],bore[j]]);
+    }
+    b.face('metal',0x645840,back);
+    b.face('metal',0x332d25,bore.slice().reverse());
     b.at(-1.402,-.47,w*.546,0,()=>{
       sign(b,1,0,0,0,2.714,1.082,0xb5b49b);
       for(const s of [-1,1])b.box('metal',0x4e4e41,s*.99,.626,-.093,.082,1.126,.074);
@@ -1158,6 +1180,18 @@ function bridge(b,r) {
     b.ivy(-3.872,1.002,-1.486,4.128,2.887,0,-1,.888);
     ribbonCable(b,[1.34,-.366,1.507],[6.36,-.134,1.52],11,.762,.025);
   },0,-.076);
+  // The other leg still bears on the stone pier, not on the roller shutter.
+  // Its tapered side plate spans the offset without moving the old brace.
+  b.box('metal',0x68604e,7.833,2.463,6.374,.086,.438,.164,43);
+  const shoe=[[6.356,2.265],[6.396,2.582],[6.836,2.501]];
+  const outer=shoe.map(([z,y])=>[7.729,y,z]);
+  const inner=shoe.map(([z,y])=>[7.852,y,z]);
+  b.face('metal',0x5c5142,outer.slice().reverse());
+  b.face('metal',0x4b4339,inner);
+  for(let i=0;i<shoe.length;i++){
+    const j=(i+1)%shoe.length;
+    b.face('metal',i===1?0x817359:0x554a3b,[outer[i],outer[j],inner[j],inner[i]]);
+  }
   ribbonCable(b,[-8.23,4.38,17.17],[9.21,7.42,9.64],23,.92,.013);
   ribbonCable(b,[-8.12,4.29,17.32],[9.25,7.22,9.81],23,1.21,.019);
   ribbonCable(b,[-8.21,7.417,-4.093],[-21.064,9.743,-13.874],17,1.352,.014);

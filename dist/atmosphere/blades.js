@@ -80,6 +80,36 @@ export function makeBlades(ctx,parent,view,brush){
   if(ctx.software||ctx.renderer?.software||!T.InstancedMesh)return null;
   const radius={value:6.2},time={value:0};
   const tread=makeBladeSteps(ctx);
+  let realBreeze=false;
+  const breezeBase=`
+        float gust=sin(phase+bladeTime*.93)+.36*sin(phase*2.1+bladeTime*2.38);
+        float shiver=sin(bladeTime*3.12+phase*1.72+position.x*11.+position.z*7.);
+        vec2 breeze=(vec2(.108,-.056)*gust+vec2(.012,.009)*shiver)*
+          position.y*position.y;`;
+  const breezeClose=`
+        float tip=position.y*position.y;
+        float lag=0.,body=1.,flutter=1.,crosswind=0.;
+        #if defined(USE_COLOR) && defined(USE_INSTANCING_COLOR)
+          if(distanceXZ<4.72&&instanceColor.b<.94*instanceColor.g){
+            // The broad waxy blades and fine straw already have different
+            // pigments. Use that baked trait rather than a new attribute.
+            float straw=clamp(7.5*(color.r-.70*color.g),0.,1.);
+            float shelter=.68+.32*clamp(instanceColor.g,0.,1.);
+            float bendWeight=smoothstep(.04,.40,bladeTime)*(1.-smoothstep(2.6,4.72,distanceXZ))
+              *smoothstep(.012,.28,position.y);
+            lag=(.70-.22*straw)*tip*bendWeight;
+            body=mix(1.,shelter*mix(.72,1.08,straw),bendWeight);
+            flutter=mix(1.,.70+.58*straw,bendWeight);
+            crosswind=.28*bendWeight*clamp(2.1*(position.x-position.z),-1.,1.)*(.36+.64*straw);
+          }
+        #endif
+        // A gust still moves across all the plants. Damp blades lag and
+        // hold their shape lower down; loose blades turn across the gust.
+        // Nothing moves the base, and the distant hand-off is continuous.
+        float gust=sin(phase+bladeTime*.93-lag)+.36*sin(phase*2.1+bladeTime*2.38-1.72*lag);
+        float shiver=sin(bladeTime*3.12+phase*1.72+position.x*11.+position.z*7.);
+        vec2 wind=vec2(.108,-.056)*body+vec2(.056,.108)*crosswind;
+        vec2 breeze=(wind*gust+vec2(.012,.009)*(shiver*flutter))*position.y*position.y;`;
   const soleGLSL=tread?`
     #ifdef USE_INSTANCING_COLOR
             // The original blue-channel tint is .88 on blades and .99
@@ -97,7 +127,7 @@ export function makeBlades(ctx,parent,view,brush){
   const geometry=bladeGeometry(T);
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   material.name='Тонкие стебли';
-  material.customProgramCacheKey=()=> tread?'quiet-blades-4':'quiet-blades-3';
+  material.customProgramCacheKey=()=> realBreeze?'quiet-blades-5':tread?'quiet-blades-4':'quiet-blades-3';
   material.onBeforeCompile=shader=>{
     shader.uniforms.bladeTime=time;shader.uniforms.bladeRadius=radius;
     shader.uniforms.brushTrail=brush.uniform;
@@ -111,10 +141,7 @@ export function makeBlades(ctx,parent,view,brush){
         float distanceXZ=length(root-cameraPosition.xz);
         float fade=1.-smoothstep(bladeRadius-1.65,bladeRadius,distanceXZ);
         float phase=dot(root,vec2(.57,.74))+position.x*.38;
-        float gust=sin(phase+bladeTime*.93)+.36*sin(phase*2.1+bladeTime*2.38);
-        float shiver=sin(bladeTime*3.12+phase*1.72+position.x*11.+position.z*7.);
-        vec2 breeze=(vec2(.108,-.056)*gust+vec2(.012,.009)*shiver)*
-          position.y*position.y;
+        ${realBreeze?breezeClose:breezeBase}
         transformed.xz+=vec2(dot(instanceMatrix[0].xz,breeze),dot(instanceMatrix[2].xz,breeze));
         if(distanceXZ<2.8 && position.y>0. && instanceMatrix[3].y<.15){
           vec3 touch=footPressure(root,min(1.,position.y*1.35));
@@ -180,6 +207,8 @@ export function makeBlades(ctx,parent,view,brush){
   function setQuality(q){
     tread?.setQuality(q);
     high=q==='high';
+    const breeze=high&&!!tread;
+    if(breeze!==realBreeze){realBreeze=breeze;material.needsUpdate=true;}
     radius.value=q==='high'?6.2:q==='medium'?5.05:3.64;
     geometry.setDrawRange(0,geometry.userData.detailIndexCounts[q==='high'?2:q==='medium'?1:0]);
     heldX=heldZ=Infinity;
