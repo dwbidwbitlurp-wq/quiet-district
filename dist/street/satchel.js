@@ -1,4 +1,4 @@
-import {PI,TAU,rng,tint,tile} from './forge.js';
+import {PI,TAU,rng,smooth,tint,tile} from './forge.js';
 
 // The backpack is the only yellow object in the side passage. It is not a
 // billboard: the bent hook, open side pocket and notebook can all be circled.
@@ -17,15 +17,34 @@ export function schoolbag(b) {
         const loop=(path,c,width,deep)=>{
           for(let k=1;k<path.length;k++)b.beam('canvas',c,path[k-1],path[k],width,deep);
         };
+        // The loop is still caught on the hook, but the shoulders no
+        // longer carry equal tension. Fold the outer gusset toward the sewn
+        // back strap and let the opposite lower corner carry the weight.
+        // Keep the front pocket, badge and exposed notebook where they are.
+        const loadCloth=(p,co,si)=>{
+          const [x,y,z]=p;
+          const shoulder=smooth(.099,.205,y)*(1-smooth(.242,.291,y));
+          const base=1-smooth(-.233,-.146,y);
+          const side=smooth(.44,.91,Math.abs(co));
+          const back=smooth(.05,.81,si);
+          const pull=Math.max(0,-co)*shoulder*(.72+.28*back);
+          const give=Math.max(0,co)*shoulder*side;
+          const slump=Math.max(0,-co)*base*side;
+          const pinch=back*side*Math.exp(-(((y-.111)/.083)**2))*(.55+.45*Math.sin(co*11.+y*49.));
+          return [x+.019*pull-.015*give-.017*slump,
+            y+.025*pull-.023*give-.019*slump,
+            z+.023*pull*back+.013*pinch-.013*give*(1-back)];
+        };
         // Layered canvas body, sewn around a curved gusset.
-        const shell=(rows,n,exponent)=>{
+        const shell=(rows,n,exponent,weighted=false)=>{
           const field=[];
           for(let h=0;h<rows.length;h++){
             const [yy,w,d,offset,color]=rows[h];
             const line=Array.from({length:n},(_,i)=>{
               const a=TAU*i/n, si=Math.sin(a),co=Math.cos(a);
               const f=t=>Math.sign(t)*Math.pow(Math.abs(t),exponent);
-              return [f(co)*w+r(-.002,.002),yy+r(-.002,.002),offset-f(si)*d+r(-.003,.003)];
+              const p=[f(co)*w+r(-.002,.002),yy+r(-.002,.002),offset-f(si)*d+r(-.003,.003)];
+              return weighted?loadCloth(p,co,si):p;
             });
             if(h){
               const prev=field.at(-1),last=rows[h-1][4];
@@ -50,13 +69,18 @@ export function schoolbag(b) {
           [.173,.201,.128,-.003,0xf5c862],[.223,.185,.115,-.009,0xeeb252],
           [.262,.157,.102,-.019,0xdfa64d],
           [.29,.086,.073,-.025,0xe5b760]
-        ],22,.587);
-        // Long, loose shoulder straps hang naturally behind the bag.
+        ],22,.587,true);
+        // One shoulder strap draws taut, the other has enough slack to
+        // slide out toward the fence and hang below the buckle.
         for(const s of [-1,1]){
-          loop([[s*.083,.241,-.056],[s*.145,.205,-.178],[s*.19,.103,-.241],
-            [s*.216,-.083,-.264],[s*.18,-.21,-.202],[s*.166,-.221,-.067]],web,.041,.018);
-          loop([[s*.2,-.109,-.261],[s*.168,-.265,-.205],[s*.162,-.311,-.209]],strap,.019,.009);
-          b.box('flat',0x393126,s*.177,-.187,-.202,.061,.038,.023);
+          const slack=s>0;
+          const anchor=[s*.083,.241,-.056],heel=[s*.166,-.221,-.067];
+          loop(slack?[anchor,[.137,.194,-.181],[.204,.069,-.248],[.219,-.097,-.268],
+            [.186,-.228,-.21],heel]:[anchor,[-.144,.203,-.166],[-.181,.097,-.226],[-.196,-.083,-.235],
+            [-.172,-.205,-.192],heel],web,.041,.018);
+          loop(slack?[[.215,-.112,-.266],[.18,-.269,-.219],[.199,-.311,-.211]]:
+            [[-.192,-.111,-.233],[-.157,-.253,-.189],[-.149,-.282,-.191]],strap,.019,.009);
+          b.box('flat',0x393126,slack?.189:-.171,slack?-.206:-.177,slack?-.213:-.194,.061,.038,.023);
         }
         loop([[-.073,.245,-.065],[-.066,.329,-.049],[-.03,.371,-.037],
           [.035,.37,-.037],[.084,.32,-.058],[.082,.243,-.064]],web,.025,.014);

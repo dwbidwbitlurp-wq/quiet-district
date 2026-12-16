@@ -1,13 +1,15 @@
 import {glaze,homeGlaze} from './chapel.js';
 import {INLET,PIER,readWind} from '../street/water-field.js';
 import {PUDDLES} from '../street/layout.js';
+import {streetReach,streetHaze,streetDew} from '../street/rain-view.js';
+import {crossingAt,bankColour} from '../street/herd-water.js';
 import {shadeAt} from './sun.js';
 import {TILE} from './surface.js';
 import {shadePrints} from './tracks.js';
 import {floorGain} from './floor.js';
 import {illuminateAir} from './beams.js';
 import {localAir,roomAt,smooth} from '../atmosphere/math.js';
-import {canopyShelter,gladeSunbelt,VAPOR_DISPLAY} from '../atmosphere/volume.js';
+import {canopyShelter,gladeSunbelt,parkAirWindow,parkDryRelief,VAPOR_DISPLAY} from '../atmosphere/volume.js';
 import {prepareSoftwareVolume,sampleSoftwareVolume} from '../atmosphere/softwareVolume.js';
 
 const clamp=x=>x<0?0:x>1?1:x;
@@ -145,7 +147,7 @@ function swiftVolume(env,dot,shade,glint){
   const occlusion=1-shade*.363;
   return pack(r*occlusion+glint*272,g*occlusion+glint*264,b*occlusion+glint*276);
 }
-function reflectWater(mat,sky,rx,ry,rz,x,z,deep,probe,coverage,t,field,pixel,still,compact) {
+function reflectWater(mat,sky,rx,ry,rz,x,z,deep,probe,coverage,t,field,pixel,still,compact,crossing) {
   const size=pixel*(1+1/Math.max(.01,Math.abs(ry)));
   const fine=compact?0:1-ease((size-.013)/.059),phase=(t%1024)/1024;
   readWind(channels,x,z,phase,fine);
@@ -176,11 +178,16 @@ function reflectWater(mat,sky,rx,ry,rz,x,z,deep,probe,coverage,t,field,pixel,sti
   const src=PUDDLES[probe];
   const block=!deep&&probe>0&&mat?.reflectionBlocks;
   const map=block||mat?.reflection;
-  let env,localShade=0;
+  let env,localShade=0,veil=0;
   if(map){
-    const travel=deep?19+18*ease((ry-.06)/.26):5.5+17.5*ease((ry-.083)/.227);
+    let travel=deep?19+18*ease((ry-.06)/.26):5.5+17.5*ease((ry-.083)/.227);
+    if(!deep&&probe===0&&ry<.615&&rz<-.28){
+      travel=streetReach(x,z,rx,ry,rz,travel);
+      if(rx>-.17&&rx<.66&&travel>15)veil=streetHaze(x,z,rx,ry,rz,travel);
+    }
     env=sampleReflection(map,rx+(src?(x-src.x)/travel:0),ry-(deep?.047:.081)/travel,
       rz+(src?(z-src.z)/travel:0),block?probe:0,still);
+    if(deep&&crossing)env=bankColour(crossing,env,x,z,rx,ry,rz);
     if(deep&&mat.reflectionBlocks){
       // A low ray toward the bridge or jetty meets the nearby masonry
       // before reaching the central park probe. Preserve the open sky.
@@ -237,6 +244,12 @@ function reflectWater(mat,sky,rx,ry,rz,x,z,deep,probe,coverage,t,field,pixel,sti
     r=br*.50*bottom+(.035+sr*.064)*silt+decode[env&255]*.934*spec;
     green=bg*.454*bottom+(.035+sg*.064)*silt+decode[env>>>8&255]*.973*spec;
     b=bb*.416*bottom+(.034+sb*.064)*silt+decode[env>>>16&255]*1.038*spec;
+    if(veil){
+      const haze=veil*(1-ease((decode[env>>>8&255]-.38)/.29))*spec;
+      r+=(streetDew[0]-decode[env&255])*.934*haze;
+      green+=(streetDew[1]-decode[env>>>8&255])*.973*haze;
+      b+=(streetDew[2]-decode[env>>>16&255])*1.038*haze;
+    }
   }
   const sun=.655*rx+.597*ry-.462*rz;
   if(sun>.988){
@@ -309,10 +322,12 @@ export function finishLight(f,ctx,exposure) {
   const ax=inv[0]/f.fx,ay=inv[1]/f.fx,az=inv[2]/f.fx;
   const startX=ax*(.5-f.hw)-inv[8],startY=ay*(.5-f.hw)-inv[9],startZ=az*(.5-f.hw)-inv[10];
   const lampon=!!ctx.flashlight?.visible,elapsed=ctx.settings?.motion===false?0:(ctx.elapsed||0);
+  const crossing=pond?crossingAt(ctx):null;
   const drops=rippleField(water,elapsed,x0,z0);
   const wakes=water?.ripples===pond?.ripples?drops:rippleField(pond,elapsed,x0,z0);
   const fog=ctx.scene.fog;
   const regions=localAir(x0,z0);
+  const bankWindow=parkAirWindow(x0,z0);
   // Start adapting as the player looks through the open west portal.
   // Looking back toward the street still favours the exterior exposure.
   const inChapel=regions.chapel;
@@ -405,11 +420,11 @@ export function finishLight(f,ctx,exposure) {
           r>62&&Math.abs(waterEdge-r)<=8&&Math.abs((pixels[k+1]&255)-r)<=8){
           const n=1/depth[k+1],u=rx+ax,v=ry+ay,j=rz+az;
           waterEdge=pixels[k+1]&255;
-          const next=reflectWater(sheet,sky,u,v,j,x0+u*n,z0+j*n,deep,probe,waterEdge/255,elapsed,field,n/f.fx,false,compactWater);
+          const next=reflectWater(sheet,sky,u,v,j,x0+u*n,z0+j*n,deep,probe,waterEdge/255,elapsed,field,n/f.fx,false,compactWater,crossing);
           reflection=blendPair(waterColour,next,128);
           waterAt=k+1;waterColour=next;
         }else{
-          reflection=reflectWater(sheet,sky,rx,ry,rz,X,Z,deep,probe,r/255,elapsed,field,d/f.fx,f.still,compactWater);
+          reflection=reflectWater(sheet,sky,rx,ry,rz,X,Z,deep,probe,r/255,elapsed,field,d/f.fx,f.still,compactWater,crossing);
           waterAt=k;waterColour=reflection;waterEdge=r;
         }
         r=reflection&255;g=(reflection>>>8)&255;b=(reflection>>>16)&255;
@@ -496,7 +511,9 @@ export function finishLight(f,ctx,exposure) {
       // The moist layer is in world space, just as in the HDR lens. Air
       // already nearly opaque does not need another per-pixel integration.
       if(optical&&d>3&&air<.982&&kind!==TILE.room&&kind!==TILE.window&&kind!==TILE.floor){
-        const vapor=sampleSoftwareVolume(optical,x,y,d,vaporRow,vaporWeight)*(1-ease((air-.891)/.091));
+        let vapor=sampleSoftwareVolume(optical,x,y,d,vaporRow,vaporWeight)*(1-ease((air-.891)/.091));
+        if(bankWindow>0&&vapor>0&&kind!==TILE.water&&kind!==TILE.pond)
+          vapor*=1-.43*bankWindow*parkDryRelief(X,Y,Z);
         if(vapor>0){r+=(vR-r)*vapor;g+=(vG-g)*vapor;b+=(vB-b)*vapor;}
       }
       if(mist&&d<3.8&&kind===TILE.foliage){

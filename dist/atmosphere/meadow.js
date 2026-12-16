@@ -471,9 +471,31 @@ export function paintMeadow(ctx,leaves,blades,shadeAt=()=>0){
   ])patch({x,z,width,depth,height,density,y,flowers:.016});
   // Low grasses spring up on the soft mud between a clear path and the
   // open water. The shorter clumps show where floodwater flattened them.
+  // Three gaps in the shore reeds show a lower succession of bent sedges
+  // on the mud and finer shoots on the slightly drier bank. Their axes
+  // follow the actual, irregular water line, not the underlying ellipse.
+  const floodFans=[];
+  for(const [centre,span] of [[.444,.071],[.637,.068],[.892,.055]])for(let i=0;i<6;i++){
+    const t=(i+.5)/6,angle=centre+span*(2*t-1+.12*Math.sin(i*2.39));
+    const [x,z]=pondPoint(angle),[ax,az]=pondPoint(angle-.008),[bx,bz]=pondPoint(angle+.008);
+    const length=Math.hypot(bx-ax,bz-az),nx=(bz-az)/length,nz=(ax-bx)/length;
+    const yaw=Math.atan2(nz,nx)+Math.PI*.5+.25*Math.sin(i*1.72);
+    const w=.53-.184*t,h=.134+.154*t+.024*Math.sin(i*1.78)**2;
+    let d=.169+.402*t+.039*Math.sin(i*2.34),px=x+nx*d,pz=z+nz*d;
+    // Both lowest corners should sit in the bank. Advancing by a few
+    // centimetres avoids small coves the tangent alone cannot predict.
+    const u=Math.cos(yaw)*w*.215,v=Math.sin(yaw)*w*.215;
+    const inWater=()=>wetAt(px,pz,.026)||wetAt(px-u,pz-v,.025)||wetAt(px+u,pz+v,.025);
+    for(let n=0;n<3&&inWater();n++){
+      d+=.052;px=x+nx*d;pz=z+nz*d;
+    }
+    if(path(px,pz)<.12||inWater())continue;
+    floodFans.push({x:px,z:pz,w,h,yaw,t,nx,nz});
+  }
+  let rehomed=0;
   rand=random(0xd5216a63);
-  for(const [x,z,rx,rz,h,n] of [
-    [-3.02,-47.18,1.56,2.52,.24,85],[-1.95,-51.35,1.19,3.83,.24,78],
+  for(const [x,z,rx,rz,h,n,feedsFans] of [
+    [-3.02,-47.18,1.56,2.52,.24,85,true],[-1.95,-51.35,1.19,3.83,.24,78],
     [-2.93,-59.78,1.32,2.91,.31,59],[-9.48,-60.85,4.52,1.67,.28,75],
     [-19.57,-59.27,3.52,1.58,.26,64],[-6.57,-42.33,1.93,2.13,.27,61]
   ])for(let i=0;i<n;i++){
@@ -482,11 +504,19 @@ export function paintMeadow(ctx,leaves,blades,shadeAt=()=>0){
     if(path(px,pz)<-.13||wetAt(px,pz,.042))continue;
     const w=field(px*1.05,pz*.91,42);
     const height=h*(1.12-.49*r+.44*w);
-    const tint=i%6===0?[1.07,1.01,.92]:[.86,1,.76];
-    card(i%11===0?P.tassel:i%5===0?P.sedge:P.meadow,px,-.014,pz,
-      height*a(1.7,2.31),height,a(-1.45,1.49),a(1.29,1.68),{
-        wind:.29,level:i%4===0?2:i%3===0?1:0,nx:.12,ny:1,nz:-.18,
-        tint,bottom:.77,root:.43,top:1.13,leanX:.057,leanZ:-.015,flip:i%2===0});
+    const shade=i%6===0?[1.07,1.01,.92]:[.86,1,.76];
+    const width=height*a(1.7,2.31),heading=a(-1.45,1.49),light=a(1.29,1.68);
+    const fan=feedsFans?floodFans[rehomed++]:null;
+    const level=i%4===0?2:i%3===0?1:0;
+    if(fan){
+      const {x,z,w,h,yaw,t,nx,nz}=fan;
+      const bow=.194-.087*t;
+      card(t>.72?P.meadow:P.sedge,x,-.014,z,w,h,yaw,light*(.74+.12*t),{
+        wind:.17,level,nx:nx*.19,ny:1,nz:nz*.19,tint:t>.66?calm:cool,
+        bottom:.58,root:.43,top:1.04,leanX:-nx*bow,leanZ:-nz*bow,flip:i%2===0});
+    }else card(i%11===0?P.tassel:i%5===0?P.sedge:P.meadow,px,-.014,pz,width,height,heading,light,{
+        wind:.29,level,nx:.12,ny:1,nz:-.18,
+        tint:shade,bottom:.77,root:.43,top:1.13,leanX:.057,leanZ:-.015,flip:i%2===0});
     stats.clumps++;
   }
   // Overlapping grass islands catch sight from the park's low shore.

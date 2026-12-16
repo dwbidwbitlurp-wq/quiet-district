@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {SKY_NOISE_SIZE,makeSkyNoise,makeCloudSampler,sampleOvercast,linearByte,SUN_UNIT} from '../dist/atmosphere/weather.js';
-import {canopyShelter,gladeOpening,gladeSunbelt,localVeil,viewVolume,vaporOpacity,VAPOR_DISPLAY} from '../dist/atmosphere/volume.js';
+import {canopyShelter,gladeOpening,gladeSunbelt,parkAirWindow,parkDryRelief,localVeil,viewVolume,vaporOpacity,VAPOR_DISPLAY} from '../dist/atmosphere/volume.js';
 
 test('glade backlight accumulates behind the subject and fades in real space',()=>{
   const eye=[7.085,1.06,-36.95];
@@ -21,6 +21,15 @@ test('glade sunlight catches a small blade-height belt, not the roots or the ani
   assert.ok(gladeSunbelt(5.48,.78,-42)>.35);
   for(const [x,y,z] of [[5.48,.1,-42],[5.48,1.8,-42],[5.48,.78,-48],[1,.78,-42],[5.48,.78,-38]])
     assert.equal(gladeSunbelt(x,y,z),0);
+});
+
+test('pond lateral relief is visible from its bank but excludes water, skyline and other views',()=>{
+  assert.ok(parkAirWindow(-5.116,-42.006)>.85);
+  for(const [x,z] of [[0,32],[7.085,-36.95],[-12.17,-25.5],[-17.579,-25.797]])
+    assert.equal(parkAirWindow(x,z),0);
+  assert.ok(parkDryRelief(4,3,-61)>.75);
+  for(const [x,y,z] of [[4,.3,-61],[4,10,-61],[-5,3,-61],[4,3,-44],[4,3,-81]])
+    assert.equal(parkDryRelief(x,y,z),0);
 });
 
 test('overcast cloud lookup is deterministic, tileable, seam-free and softly directional',()=>{

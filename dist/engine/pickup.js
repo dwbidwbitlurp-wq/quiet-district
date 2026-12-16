@@ -13,7 +13,8 @@ const touches={
   alley:[.063,.093,.233,.96,-5],
   home:[.134,.043,-.043,.87,3.8],
   chapel:[-.115,.104,.035,.56,5.6],
-  seeds:[0,.015,0,.79,-3.5],
+  // The green fingerprint on the top packet, not the table's centre.
+  seeds:[.0473,-.0278,.1712,.79,-3.5],
   frames:[0,0,0,0,2.4]
 };
 

@@ -73,10 +73,12 @@ export function buildInterface(ctx, action) {
     $('battery').parentElement.hidden=ctx.software;
     if(displayedQuality!==settings.quality) {
       displayedQuality=settings.quality;
+      $('quality-label').textContent=ctx.software?
+        'Качество графики · Canvas 2D':'Качество графики · WebGL 2';
       const hints=ctx.software?{
         low:'Невысокое разрешение для плавного движения.',
         medium:'Средняя детализация и чёткость.',
-        high:'Наибольшая чёткость. Без аппаратного 3D-ускорения некоторые эффекты недоступны.'
+        high:'Высокая чёткость в запасном режиме. Некоторые эффекты WebGL 2 недоступны.'
       }:{
         low:'Меньше растительности, без динамических теней. Для слабых устройств.',
         medium:'Мягкие тени и средняя дальность мелких деталей.',

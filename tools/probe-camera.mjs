@@ -38,6 +38,40 @@ async function capture(ctx,gl,x,z,y,step){
   }
   return faces;
 }
+// The close pool can switch between this atlas and the live mirror.
+// The latter blends mist and glass in a linear render target; rendering
+// the former directly to an sRGB canvas loses the pale stone in shadow.
+// Use that same opaque layer, then encode its linear bytes for WebP.
+async function captureStreet(ctx,gl,p,step){
+  const target=new T.WebGLRenderTarget(S,S,{
+    minFilter:T.LinearFilter,magFilter:T.LinearFilter,
+    depthBuffer:true,stencilBuffer:false,generateMipmaps:false
+  });
+  const hidden=[];
+  try{
+    ctx.scene.traverse(m=>{
+      if(!m.visible||!m.isMesh)return;
+      const mat=m.material;
+      if(mat?.transparent||m.userData?.softwareGrass||
+        mat?.name==='District / bank'||mat?.name==='District / slick'){
+        hidden.push(m);m.visible=false;
+      }
+    });
+    ctx.renderer.setRenderTarget(target);
+    const faces=await capture(ctx,gl,p.x,p.z,.099,step);
+    const encode=new Uint8Array(256);
+    for(let i=0;i<256;i++){
+      const n=i/255;
+      encode[i]=Math.round(255*(n<=.0031308?n*12.92:1.055*n**(1/2.4)-.055));
+    }
+    for(const face of faces)for(let k=0;k<face.length;k++)face[k]=encode[face[k]];
+    return faces;
+  }finally{
+    ctx.renderer.setRenderTarget(null);
+    target.dispose();
+    for(const m of hidden)m.visible=true;
+  }
+}
 function hemisphere(faces,W,H){
   const data=new Uint8Array(W*H*3);
   let k=0;
@@ -127,7 +161,8 @@ export async function renderProbes({gl,canvas,save,progress,wait}){
     renderer.toneMappingExposure=1;
     const small=new Uint8Array(512*1024*3);
     for(const [i,p] of views.entries()){
-      const faces=await capture(ctx,gl,p.x,p.z,(p.pond||p.row) ? .059 : .099,step);
+      const faces=i===0?await captureStreet(ctx,gl,p,step):
+        await capture(ctx,gl,p.x,p.z,(p.pond||p.row) ? .059 : .099,step);
       if(i===0||p.pond){
         const w=2048,h=w/4;
         const pixels=soften(hemisphere(faces,w,h),w,h,p.pond?.88:.81);

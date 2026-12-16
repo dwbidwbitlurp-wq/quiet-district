@@ -1,8 +1,11 @@
 import {makeReflection} from './reflection.js';
+import {streetRay} from './rain-view.js';
+import {crossingTexture,crossingShader} from './herd-water.js';
 import {windTexture,INLET,PIER} from './water-field.js';
 
 export function prepareWater(b,motion){
   const mirror=makeReflection(b);
+  const herd=b.ctx.software?null:crossingTexture(b,mirror);
   const wind=b.ctx.software?null:windTexture(b.T);
   // prepareView aligns the shoulder after world updates. Read the same
   // surface-to-eye axis as the room shaders, even for a frozen shutter.
@@ -27,16 +30,20 @@ export function prepareWater(b,motion){
         streetMirror:mirror.map,streetProjection:mirror.matrix,streetReflect:mirror.amount,
         streetLamp:lamp,streetAxis:axis
       });
+      if(deep&&herd){
+        shader.uniforms.streetCrossing=herd.map;
+        shader.uniforms.streetHerd=herd.active;
+      }
       shader.vertexShader='attribute float probeIndex; varying vec3 quietWorld, quietProbe;\n'+shader.vertexShader.replace(
         '#include <begin_vertex>',
         '#include <begin_vertex>\nquietWorld=(modelMatrix*vec4(position,1.0)).xyz; quietProbe=vec3(uv,probeIndex);'
       );
-      shader.fragmentShader=waterHeader+shader.fragmentShader.replace(
+      shader.fragmentShader=waterHeader+(deep?'':streetRay)+shader.fragmentShader.replace(
         '#include <color_fragment>',
         '#include <color_fragment>\n'+waterLight(deep)
       );
     };
-    mat.customProgramCacheKey=()=>kind+'-projected-rain-v2';
+    mat.customProgramCacheKey=()=>kind+'-projected-rain-v3';
     if(deep&&wind)mat.addEventListener('dispose',()=>{wind.dispose();b.root.disposeWater?.();});
     b.mats.set(kind,mat);
   }
@@ -47,6 +54,8 @@ const waterHeader=`
 varying vec3 quietWorld,quietProbe;
 uniform float streetTime,streetActive,streetReflect,streetLamp;
 uniform vec3 streetAxis;
+uniform sampler2D streetCrossing;
+uniform float streetHerd;
 uniform vec4 streetWave[5];
 uniform mat4 streetProjection;
 uniform sampler2D streetHorizon,streetBank,streetBlocks,streetMirror,streetWind;
@@ -100,7 +109,8 @@ function waterLight(deep){
   vec3 ray=reflect(eyeRay,ripples);
   vec2 offset=uv0-quietProbe.xy;
   float travel=${deep?'mix(19.,37.,smoothstep(.06,.32,ray.y))':'mix(5.5,23.,smoothstep(.083,.31,ray.y))'};
-  vec3 probeRay=ray*travel+vec3(offset.x,-${deep?'.047':'.081'},offset.y);
+  float reach=${deep?'travel':'quietProbe.z<.5?distanceToStreet(uv0,ray,travel):travel'};
+  vec3 probeRay=ray*reach+vec3(offset.x,-${deep?'.047':'.081'},offset.y);
   vec2 bearing=waterBearing(probeRay);
   // A derivative crossing the longitude seam is one texel, not an atlas.
   vec2 gx=dFdx(bearing),gy=dFdy(bearing);
@@ -112,6 +122,7 @@ function waterLight(deep){
 
   float localShade=0.;
   ${deep?`
+  ${crossingShader}
   // Approximate the two nearby occluders with their actual portal planes.
   // Everywhere else the main panorama stays continuous across the pond.
   if(uv0.x< -18.){
@@ -171,6 +182,10 @@ function waterLight(deep){
   floorLight*=1.-.67*localShade;
   env*=vec3(.919,.963,.988)*(1.-.54*localShade);
   `:`
+  if(quietProbe.z<.5) {
+    float mist=streetHaze(uv0,ray,reach)*(1.-smoothstep(.38,.67,env.g));
+    env=mix(env,secondLight,mist);
+  }
   float spec=.049+.467*g2+.358*fifth+.197*smoothstep(.218,.676,grazing);
   spec*=clamp(.984+.336*(grain-.213)+.216*(fleck-.223),.756,1.);
   vec3 floorLight=mix(wetBed*.827,vec3(.035,.035,.034)+sediment*.064,.14+.61*grazing);

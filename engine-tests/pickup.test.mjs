@@ -6,6 +6,8 @@ import {screenFov} from '../dist/engine/graphics.js';
 import {CLUES} from '../dist/engine/story.js';
 import {SEEDS,FRAMES} from '../dist/engine/observations.js';
 import {createPickup} from '../dist/engine/pickup.js';
+import {makeWorld} from '../tests/world.mjs';
+import {canInspect,isFree} from '../dist/engine/physics.js';
 
 const poses={
   alley:[-13.2,1.64,-12.5,Math.PI/2,-.12],
@@ -170,4 +172,37 @@ test('the sleeve clears a wide lens when reading the satchel at crouching height
   }
   t.diagnostic(JSON.stringify({inside,closest}));
   assert(inside>1000&&closest>.045,'open sleeve on the near plane: '+closest);
+});
+
+test('the reaching fingertip lands on the seed packet’s green print rather than the table',t=>{
+  let samples=0;
+  for(const lite of [true,false]){
+    const ctx=makeWorld({quality:lite?'low':'high',software:lite});
+    ctx.mode='clue';ctx.giraffe=ctx.animal;
+    const {player,camera}=ctx,arm=ctx.giraffe.gesture,bend=arm.bend;
+    const take=createPickup(ctx,{animate:()=>({currentTime:0,cancel(){}})});
+    const labels=ctx.street.children.filter(m=>m.material.name==='District / sign');
+    const ray=new T.Raycaster(),pad=new T.Vector3();
+    arm.bend=(...args)=>{bend(...args);pad.copy(args[4]);};
+    ctx.scene.updateMatrixWorld(true);
+    for(const angle of [-.61,0,.61])for(const crouch of [false,true]){
+      const x=SEEDS.x+1.6*Math.sin(angle),z=SEEDS.z+1.6*Math.cos(angle);
+      assert(isFree(x,z,ctx));
+      player.place({x,z,yaw:angle,pitch:crouch?-.12:-.42},crouch);
+      assert(canInspect(player,SEEDS,ctx));player.syncCamera(ctx.settings);
+      for(const [w,h,fov] of [[1440,900,64],[390,844,48],[568,320,88]]){
+        camera.aspect=w/h;camera.fov=screenFov(fov,w/h);camera.updateProjectionMatrix();
+        take.start(SEEDS);take.update(1/3);camera.updateMatrixWorld();
+        assert(arm.root.visible);
+        pad.applyMatrix4(arm.root.matrixWorld);
+        ray.set(camera.position,pad.sub(camera.position).normalize());ray.far=3;
+        const hit=ray.intersectObjects(labels,false)[0];
+        // The small thumbprint is near the bottom right of the sunflower
+        // packet, not on the shorter, older label underneath it.
+        assert(hit&&Math.abs(hit.uv.x-.951)<.022&&Math.abs(hit.uv.y-.54)<.021);
+        take.cancel();samples++;
+      }
+    }
+  }
+  t.diagnostic(samples+' contacts on the actual print, with both glove rigs');
 });

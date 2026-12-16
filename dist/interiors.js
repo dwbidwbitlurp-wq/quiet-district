@@ -2338,9 +2338,20 @@ function abandonedShell(api){
     const back=(a,j)=>A.P(a[0]+.03+.048*Math.cos(j*2.1),a[1],-.223);
     const inner=a=>A.P(-11.51,a[1],.197);
     face(end(p,depth(i-1)),end(q,depth(i)),inner(q),inner(p),0xb39873,DAMP);
-    const middle=(a,j)=>A.P(a[0]+.012+.043*Math.sin(j*3.121),a[1],.067*Math.cos(j*2.7));
-    face(back(p,i-1),back(q,i),middle(q,i),middle(p,i-1),0xbc916d,BRICK);
-    face(middle(p,i-1),middle(q,i),end(q,depth(i)),end(p,depth(i-1)),i%3?0xa38b6d:0x9a7049,GRIT);
+    // Keep the outside edges and full thickness of the break. Most of the
+    // exposed return is coursed brick, not a solid block of gray plaster.
+    // The thin lime skin pulls back unevenly where individual courses failed.
+    const middle=(a,j)=>{
+      const skin=end(a,depth(j));
+      const ripple=A.P(a[0]+.012+.043*Math.sin(j*3.121),a[1],.067*Math.cos(j*2.7));
+      const peel=sub(ripple,skin);
+      const leftBehind=j===3||j===11?.079:j===4||j===12?.033:0;
+      const width=.047+.024*Math.cos(j*2.39)+.015*Math.sin(j*1.193)+leftBehind;
+      return add(skin,mul(peel,Math.min(.6,width/len(peel))));
+    };
+    const p0=middle(p,i-1),q0=middle(q,i);
+    face(back(p,i-1),back(q,i),q0,p0,0xb49274,BRICK);
+    face(p0,q0,end(q,depth(i)),end(p,depth(i-1)),i%3?0xafa08b:0x998776,GRIT);
     face(back(p,i-1),back(q,i),A.P(-11.51,q[1],-.213),A.P(-11.51,p[1],-.213),0x926247,BRICK);
   }
   const lip=BREACH_LINTEL;

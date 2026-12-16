@@ -271,7 +271,7 @@ function eye(T,skull,s,lite) {
   let previous=null;
   for(const [rx,ry,col] of [
     [.0001,.0001,0x11100f],[.017,.0088,0x100f10],[.024,.0122,0x1d1614],
-    [.027,.0146,0x855133],[.032,.0188,0xac6e40],[.037,.0234,0x744429],
+    [.027,.0146,0x925232],[.032,.0188,0xb88052],[.037,.0234,0x83532d],
     [.042,.027,0x362017],[.049,.032,0x261a14]]){
     const row=[];
     for(let j=0;j<sides;j++){
@@ -363,7 +363,7 @@ function eye(T,skull,s,lite) {
     const center=gloss.vertex(x,y,z*s,top),edge=[];
     const n=lite?8:16;
     for(let i=0;i<n;i++){
-      const a=TAU*i/n,ex=x+w*cos(a),ey=y+h*(sin(a)+.21*cos(a));
+      const a=TAU*i/n,ex=x+w*cos(a),ey=y+h*(sin(a)+.24*cos(a)+.16*sin(4*a+s));
       edge.push(gloss.vertex(ex,ey,(depth(ex,ey)+.0011)*s,side));
     }
     for(let i=0;i<n;i++)gloss.triangle(center,edge[i],edge[(i+1)%n],s<0);
@@ -377,19 +377,73 @@ function eye(T,skull,s,lite) {
     const crest=.0038+.0069*sin(u*Math.PI)-.095*x+.00039*sin(6.7*u+s);
     const width=.00022+.0034*sin(u*Math.PI);
     const row=[];
-    for(const [dy,col] of [[-1,0x161b1f],[0,0x414649],[1,0x282f32]]) {
+    const gap=.91+.24*sin(4*Math.PI*u+s)+.12*sin(12.1*u-s);
+    for(const [dy,col] of [[-1,0x13181b],[0,0x455158],[1,0x282f32]]) {
       const y=crest+dy*width;
-      row.push(gloss.vertex(x,y,(depth(x,y)+.0008)*s,col));
+      row.push(gloss.vertex(x,y,(depth(x,y)+.0008)*s,col,gap));
     }
     if(line)gloss.join(line,row,s<0,false);
     line=row;
   }
-  glimmer(-.0126,.0105,.0057,.0029,0xfff9e8,0x9ca5a5);
-  if(!lite)glimmer(.004,.0125,.0021,.0013,0xf2e5c4,0x869292);
+  glimmer(-.0126,.0105,.0063,.0021,0xe9efed,0x46525b);
+  if(!lite)glimmer(.004,.0125,.0021,.0011,0xe6d6ad,0x52575a);
   const glint=gloss.mesh(pivot,'Отблеск',{unlit:true,cast:false});
+
+  // Slide colour over the curved film instead of moving a flat disc in
+  // front of the lids. Fade to a fixed rim so the socket stays watertight.
+  function slide(mesh,lit){
+    const {position:p,normal:n}=mesh.geometry.attributes;
+    const rest=p.array.slice(),normal=lit?n.array.slice():null;
+    const ax=.0144/(.047*.047),ay=.0107/(.031*.031);
+    const weight=new Float32Array(p.count);
+    for(let i=0;i<p.count;i++){
+      const x=rest[i*3],y=rest[i*3+1];
+      const u=sat((.96-Math.hypot(x/.039,(y+.059*x)/.0235))/.55);
+      weight[i]=u*u*(3-2*u);
+    }
+    p.setUsage(T.DynamicDrawUsage);
+    if(lit)n.setUsage(T.DynamicDrawUsage);
+    let lastX=0,lastY=0;
+    return (xOffset,yOffset)=>{
+      // Five micrometres is well below a pixel even in a close photograph.
+      // Reuse the current buffers instead of uploading sub-pixel drift.
+      const dx=Math.round(xOffset*2e5)/2e5,dy=Math.round(yOffset*2e5)/2e5;
+      if(dx===lastX&&dy===lastY)return;
+      lastX=dx;lastY=dy;
+      if(!dx&&!dy){
+        p.array.set(rest);if(lit)n.array.set(normal);
+      }else for(let j=0;j<p.count;j++){
+        const w=weight[j];if(!w)continue;
+        const i=j*3,x=rest[i],y=rest[i+1],a=dx*w,b=dy*w;
+        p.array[i]=x+a;p.array[i+1]=y+b;
+        p.array[i+2]=rest[i+2]-s*(a*(ax*(2*x+a)+.155)+ay*b*(2*y+b));
+        if(!lit)continue;
+        // The cornea is quadratic: the normal's slopes vary linearly.
+        const nz=normal[i+2],nx=normal[i]+s*nz*2*a*ax;
+        const ny=normal[i+1]+s*nz*2*b*ay;
+        const inv=1/sqrt(nx*nx+ny*ny+nz*nz);
+        n.array[i]=nx*inv;n.array[i+1]=ny*inv;n.array[i+2]=nz*inv;
+      }
+      p.needsUpdate=true;
+      if(lit)n.needsUpdate=true;
+    };
+  }
+  const look=slide(eyeball,true),shine=slide(glint,false);
+  const view=new T.Vector3(),sky=new T.Vector3();
   let previousBlink=0;
-  return (t,blink,attention)=>{
-    eyeball.position.x=-.00075*attention+.00038*sin(1.85*t);
+  return (blink,attention,palm,observer)=>{
+    if(observer?.isVector3&&attention>.001){
+      pivot.worldToLocal(view.copy(observer)).normalize();
+      const m=pivot.matrixWorld.elements;
+      // The glance dips to the palm. The reflected sky follows only the
+      // view / world-up bisector, never the iris or the camera's zoom.
+      look(attention*(.0028*view.x-.00065*palm),attention*(.002*view.y-.002*palm));
+      sky.set(m[1],m[5],m[9]).normalize().add(view);
+      sky.multiplyScalar(1/Math.max(.75,sky.length()));
+      shine(attention*.0068*sky.x,attention*.0031*(sky.y-.69));
+    }else{
+      look(0,0);shine(0,0);
+    }
     if(Math.abs(blink-previousBlink)>.0001) {
       previousBlink=blink;
       for(let k=0;k<motions.length;k+=4) {
@@ -400,8 +454,13 @@ function eye(T,skull,s,lite) {
       p.needsUpdate=true;
       fringe.geometry.computeVertexNormals();
     }
-    // The retina retreats subtly behind the closing skin.
+    // Both layers retreat together so a glint cannot pierce the moving
+    // lid, even where the compact mesh spans a wider arc.
     eyeball.position.z=-s*.0065*blink;
+    glint.position.z=eyeball.position.z;
+    // Let the shadow of the upper lid cover the reflection before culling.
+    const cover=sat((blink-.11)/.29);
+    glint.material.color.setScalar(1-.988*cover*cover*(3-2*cover));
     eyeball.visible=blink<.97;
     glint.visible=blink<.40;
   };
@@ -472,7 +531,9 @@ export function buildFace(T,skull,lite,ctx) {
     // independent idle blink immediately before or after a slow one.
     blink=Math.max(blink*(1-rest),slowBlink);
     for(const ear of ears)ear(t,attention,settle,listen,rest);
-    for(const eye of eyes)eye(t,blink,attention);
+    const observer=ctx?.settings?.motion===false?null:ctx?.camera?.position;
+    const palm=settle*(.68*listen+.68*rest);
+    for(const eye of eyes)eye(blink,attention,palm,observer);
   };
 }
 

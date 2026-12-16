@@ -1,5 +1,5 @@
 import {localAir,roomAt,smooth} from '../atmosphere/math.js';
-import {viewVolume,VOLUME_GLSL} from '../atmosphere/volume.js';
+import {parkAirWindow,viewVolume,VOLUME_GLSL} from '../atmosphere/volume.js';
 // Smooth transitions over several metres prevent exposure jumps at doors.
 function balance(position,q) {
   const {x,z}=position;
@@ -69,6 +69,7 @@ uniform vec2 plane;
 uniform vec2 viewShift;
 uniform mat4 viewToWorld;
 uniform vec3 vaporBands;
+uniform float bankWindow;
 uniform vec4 strength;
 uniform vec4 region;
 uniform vec4 accent;
@@ -170,6 +171,7 @@ void main(){
     vec3 eye=viewToWorld[3].xyz;
     float veiling=worldVeil(eye,outPoint,length(p),vaporBands);
     if(accent.w>0.)veiling+=(1.-veiling)*accent.w*gladeOpening(eye,outPoint);
+    if(bankWindow>0.&&veiling>0.)veiling*=1.-.43*bankWindow*parkDryRelief(outPoint);
     if(optical.w>0.) {
       float k=smoothstep(14.,24.,z);
       color=mix(color,optical.rgb,1.-exp(-optical.w*z*z*k));
@@ -304,7 +306,7 @@ export function createLens(ctx) {
       image:{value:null},glow:{value:null},depthImage:{value:null},
       pixel:{value:new T.Vector2()},nearFar:{value:new T.Vector2()},
       plane:{value:new T.Vector2()},viewShift:{value:new T.Vector2()},viewToWorld:{value:camera.matrixWorld},
-      vaporBands:{value:new T.Vector3()},accent:{value:new T.Vector4()},optical:{value:new T.Vector4()},
+      vaporBands:{value:new T.Vector3()},bankWindow:{value:0},accent:{value:new T.Vector4()},optical:{value:new T.Vector4()},
       region:{value:new T.Vector4()},strength:{value:new T.Vector4(1,.11,1,1)}
     },true);
     result.blendSrc=T.SrcAlphaFactor;result.blendDst=T.OneMinusSrcAlphaFactor;
@@ -416,6 +418,7 @@ export function createLens(ctx) {
       result.uniforms.viewShift.value.set(camera.projectionMatrix.elements[8],camera.projectionMatrix.elements[9]);
       const vapor=viewVolume(camera.position.z);
       result.uniforms.vaporBands.value.set(vapor.street,vapor.basin,vapor.ravine);
+      result.uniforms.bankWindow.value=parkAirWindow(camera.position.x,camera.position.z);
 
       result.uniforms.region.value.set(district,inside,park,grove);
       result.uniforms.accent.value.set(alley,chapel,clearing,mist);

@@ -111,6 +111,26 @@ export function gladeSunbelt(x,y,z) {
   return grass*lane*leaves*(1-smooth(b.core,b.edge,Math.abs(u)));
 }
 
+// The east bank can be read through the haze from the near pond rim.
+// Stop above the waterline and below the skyline: their light and the
+// existing reflections should be identical to the surrounding shore.
+const PARK_REVEAL=Object.freeze({
+  low:.33, floor:1.55, shoulder:4.6, top:9.4,
+  front:49.9, near:55.8, far:66.8, back:79.4,
+  left:-3.24, side:2.7, crown:15.4, edge:28.2
+});
+export function parkAirWindow(x,z) {
+  return smooth(-35,-40,z)*smooth(-53,-46.5,z)*smooth(-23,-15.6,x)*(1-smooth(-5.4,-1.7,x));
+}
+export function parkDryRelief(x,y,z) {
+  const b=PARK_REVEAL,d=-z;
+  if(y<=b.low||y>=b.top||d<=b.front||d>=b.back||x<=b.left||x>=b.edge)return 0;
+  const leaves=smooth(b.low,b.floor,y)*(1-smooth(b.shoulder,b.top,y));
+  const trees=smooth(b.front,b.near,d)*(1-smooth(b.far,b.back,d));
+  const east=smooth(b.left,b.side,x)*(1-smooth(b.crown,b.edge,x));
+  return leaves*trees*east;
+}
+
 // Keep broad occlusion under the established two-sided tree arch, not
 // a screen vignette. Low roots and wet soil have little sky exposure;
 // leaf tips and the lit gap between the limbs receive direct silver light.
@@ -127,6 +147,7 @@ export function canopyShelter(x,y,z) {
 const glslNumber=n=>Number.isInteger(n)?n+'.':String(n);
 const gladeValue=key=>glslNumber(GLADE[key]);
 const beltValue=key=>glslNumber(BELT[key]);
+const parkValue=key=>glslNumber(PARK_REVEAL[key]);
 const glslColor=n=>n.toFixed(7);
 const shaderCall=([a,b,c,d,e,f,g,h,j])=>'vaporStratum(origin,point,distance,vec4('+[a,b,c,d].map(glslNumber).join(',')+'),vec4('+[e,f,g,h].map(glslNumber).join(',')+'),'+glslNumber(j)+')';
 export const VOLUME_GLSL=`
@@ -150,6 +171,15 @@ float gladeSunbelt(vec3 p){
   float lane=smoothstep(${beltValue('front')},${beltValue('enter')},d)*(1.-smoothstep(${beltValue('exit')},${beltValue('back')},d));
   float leaves=.48+.52*smoothstep(.17,.83,.5+.48*sin(1.62*p.x+.91*p.z));
   return grass*lane*leaves*(1.-smoothstep(${beltValue('core')},${beltValue('edge')},abs(u)));
+}
+float parkDryRelief(vec3 p){
+  float d=-p.z;
+  if(p.y<=${parkValue('low')}||p.y>=${parkValue('top')}||d<=${parkValue('front')}||d>=${parkValue('back')}||
+    p.x<=${parkValue('left')}||p.x>=${parkValue('edge')})return 0.;
+  float leaves=smoothstep(${parkValue('low')},${parkValue('floor')},p.y)*(1.-smoothstep(${parkValue('shoulder')},${parkValue('top')},p.y));
+  float trees=smoothstep(${parkValue('front')},${parkValue('near')},d)*(1.-smoothstep(${parkValue('far')},${parkValue('back')},d));
+  float east=smoothstep(${parkValue('left')},${parkValue('side')},p.x)*(1.-smoothstep(${parkValue('crown')},${parkValue('edge')},p.x));
+  return leaves*trees*east;
 }
 float canopyShelter(vec3 p){
   if(p.y>=1.12||p.z>=-34.||p.z<=-43.9||p.x< -2.2||p.x>10.9)return 0.;

@@ -6,6 +6,8 @@ webgl-street.png, webgl-canopy.png, etc (or canvas-*). Reference images are
 intentionally not included in this user-facing proof.
 """
 import argparse
+import json
+import math
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -25,7 +27,38 @@ def font(size, bold=False):
     return ImageFont.truetype(family, size)
 
 
-def render(base, final, destination, renderer, width):
+def check_cameras(base, final, renderer, required):
+    files = [folder / "capture.json" for folder in (base, final)]
+    if not all(path.is_file() for path in files):
+        if required:
+            raise ValueError("Both captures need capture.json from the same capture harness")
+        return
+    before, after = [json.loads(path.read_text(encoding="utf-8")) for path in files]
+    for key in ("viewport", "quality", "touch", "lockedEye", "gameplay"):
+        if before[key] != after[key]:
+            raise ValueError(f"{key}: before and after capture settings differ")
+    runs = [report["runs"][renderer] for report in (before, after)]
+    if any(not run["complete"] or run["errors"] or run["selected"] != renderer for run in runs):
+        raise ValueError(f"{renderer}: a capture is incomplete, errored, or uses another renderer")
+    for name, _ in VIEWS:
+        old, new = [run["shots"][name] for run in runs]
+        for key in ("yaw", "pitch", "fov"):
+            if not math.isclose(old[key], new[key], rel_tol=0, abs_tol=0.00001):
+                raise ValueError(f"{name}: mismatched camera {key}")
+        if len(old["camera"]) != 3 or len(new["camera"]) != 3 or \
+                math.dist(old["camera"], new["camera"]) > 0.00001:
+            raise ValueError(f"{name}: mismatched camera position")
+        # A quaternion and its negation describe the same orientation.
+        a, b = old["orientation"], new["orientation"]
+        if len(a) != 4 or len(b) != 4 or \
+                min(math.dist(a, b), math.dist(a, [-n for n in b])) > 0.00001:
+            raise ValueError(f"{name}: mismatched camera orientation")
+        if any(shot["glError"] for shot in (old, new)):
+            raise ValueError(f"{name}: WebGL capture error")
+
+
+def render(base, final, destination, renderer, width, require_camera=False):
+    check_cameras(base, final, renderer, require_camera)
     margin, gap, heading, title_gap = 24, 16, 105, 50
     columns = (width - 2*margin - gap)//2
     pairs = []
@@ -64,5 +97,7 @@ if __name__ == "__main__":
     cli.add_argument("output",type=Path)
     cli.add_argument("--renderer",choices=("webgl","canvas"),default="webgl")
     cli.add_argument("--width",type=int,default=1280)
+    cli.add_argument("--require-camera", action="store_true",
+                     help="verify matching cameras and completed capture.json in both folders")
     args = cli.parse_args()
-    render(args.baseline,args.updated,args.output,args.renderer,args.width)
+    render(args.baseline,args.updated,args.output,args.renderer,args.width,args.require_camera)

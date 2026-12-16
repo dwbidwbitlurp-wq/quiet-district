@@ -50,6 +50,21 @@ async function exercise(browser,origin,{render,mobile,width,height,quality}){
     await press('#start');
     await wait('#hud');
     console.log(render,'game started');
+    if(process.env.SETTINGS_ONLY==='1'){
+      if(mobile)await press('#hud-pause');else await page.keyboard.press('Escape');
+      await wait('#pause');
+      await press('#pause [data-open=settings]');
+      await wait('#quality-label');
+      const readMode=()=>page.locator('#quality-label').textContent();
+      const expected=canvas?'Качество графики · Canvas 2D':'Качество графики · WebGL 2';
+      assert.equal(await readMode(),expected);
+      await press('[data-quality=medium]');
+      assert.equal(await readMode(),expected);
+      assert.equal(await page.locator('[data-quality=medium]').getAttribute('aria-pressed'),'true');
+      assert.deepEqual(errors.filter(error=>!error.includes('favicon.ico')),[]);
+      console.log(render,'OK: renderer label and preset selector');
+      return;
+    }
     const routeChecks=process.env.PHOTO_ONLY!=='1';
     if(routeChecks){
     if(mobile)await press('#light');else await page.keyboard.press('f');
