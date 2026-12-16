@@ -8,45 +8,80 @@ import {daisyGeometry} from './daisy.js';
 // the base layer before a cell can leave the streaming window.
 const CELL=4, CAPACITY=1200;
 
-function bladeGeometry(T){
+export function bladeGeometry(T) {
   const rng=random(0x891403),a=(l,h)=>l+rng()*(h-l);
-  const p=[],n=[],c=[],indices=[];
-  for(let i=0;i<12;i++){
-    const theta=i*2.39996+a(-.39,.39),radius=a(.06,.68);
-    const dx=Math.cos(theta),dz=Math.sin(theta);
-    const x=dx*radius,z=dz*radius,h=a(.61,1.14)*(1-radius*.29);
-    const lean=a(.13,.5),turn=theta+a(-1.04,1.04);
-    const w=a(.011,.026),wx=-Math.sin(turn)*w,wz=Math.cos(turn)*w;
-    const hue=a(.86,1.14);
-    const base=p.length/3;
-    for(let k=0;k<5;k++){
-      const tip=k===4,middle=k===2||k===3;
-      const side=tip?0:(k%2?1:-1)*(middle?.68:1);
-      const v=tip?1:middle?.52:0;
-      const arc=lean*v*v;
-      p.push(x+arc*dx+wx*side,h*v,z+arc*dz+wz*side);
-      n.push(dx*.38+side*.17,.911+.08*v,dz*.38-side*.13);
-      if(tip)c.push(.441*hue,.544*hue,.132*hue);
-      else if(middle)c.push(.163*hue,.237*hue,.041*hue);
-      else c.push(.037*hue,.056*hue,.014*hue);
+  const p=[],n=[],c=[],indices=[],grassDrawCounts=[0,0,0];
+  // Curved, folded ribbons, then progressively finer blades and straw. The
+  // medium and low tiers retain the broad silhouettes, not scattered tips.
+  const type=[0,1,1,0,1,2,0,1,2];
+  const palette=[
+    [[.033,.052,.017],[.119,.185,.049],[.318,.442,.152]],
+    [[.036,.053,.019],[.158,.213,.049],[.359,.445,.142]],
+    [[.057,.069,.023],[.187,.234,.065],[.432,.437,.193]]
+  ];
+  for(let i=0;i<type.length;i++){
+    const th=i*2.399963+a(-.39,.39),radius=a(.026,.57);
+    const dx=Math.cos(th),dz=Math.sin(th);
+    const x=dx*radius,z=dz*radius;
+    const species=type[i],h=a(.71,1.08)*(1-radius*.31)*(species===2?1.06:1);
+    const lean=a(.15,.63)*(species===0?1.07:.84),flex=a(-.21,.26);
+    const yaw=th+a(-1.06,.92), twist=a(-.78,.53);
+    const width=species===0?a(.019,.032):species===1?a(.010,.019):a(.0055,.0105);
+    const tint=palette[species],tone=a(.75,1.23);
+    const base=p.length/3, fold=species===0;
+    const lanes=fold?3:2,rows=fold?[0,.35,.72]:species===1?[0,.42,.78]:[0,.62];
+    function row(v,tip=false){
+      const bend=lean*v*v;
+      const curl=flex*v*(1-v)+.068*(v**5);
+      const dir=yaw+twist*v;
+      const sx=-Math.sin(dir),sz=Math.cos(dir);
+      const bladeWidth=width*(v<.04?.84:(1.24-.89*v))*(1+.12*Math.sin(i+v*9.));
+      const y=h*(v-.115*v*v*v);
+      const ax=x+bend*dx-curl*dz,az=z+bend*dz+curl*dx;
+      const g=v<.4?v/.4:(v-.4)/.6;
+      const j=v<.4?0:1;
+      for(let k=0;k<(tip?1:lanes);k++){
+        const side=tip?0:2*k/(lanes-1)-1;
+        const rib=tip||side===0?0:fold?bladeWidth*.42*(.81+.37*v):0;
+        p.push(ax+sx*side*bladeWidth*.5-rib*dx,y+rib*.27,az+sz*side*bladeWidth*.5-rib*dz);
+        const nx=dx*(.23+.46*v)+sx*side*.31,nz=dz*(.23+.46*v)+sz*side*.31;
+        const ny=.97-.21*v;
+        const normal=1/Math.hypot(nx,ny,nz);
+        n.push(nx*normal,ny*normal,nz*normal);
+        const value=tone*(1-.14*side)*(1+.09*(fold&&side===0));
+        c.push(...tint[j].map((q,k)=>(q+(tint[j+1][k]-q)*g)*value));
+      }
     }
-    indices.push(base,base+1,base+2,base+2,base+1,base+3,base+2,base+3,base+4);
+    for(const v of rows)row(v);
+    row(1,true);
+    for(let j=0;j<rows.length-1;j++){
+      for(let k=0;k<lanes-1;k++){
+        const a=base+j*lanes+k,b=a+lanes;
+        indices.push(a,a+1,b,b,a+1,b+1);
+      }
+    }
+    const last=base+(rows.length-1)*lanes,tip=last+lanes;
+    for(let k=0;k<lanes-1;k++)indices.push(last+k,last+k+1,tip);
+    if(i===2)grassDrawCounts[0]=indices.length;
+    if(i===5)grassDrawCounts[1]=indices.length;
   }
+  grassDrawCounts[2]=indices.length;
   const g=new T.BufferGeometry();
   for(const [name,data] of [['position',p],['normal',n],['color',c]])
     g.setAttribute(name,new T.Float32BufferAttribute(data,3));
   g.setIndex(indices);g.computeBoundingSphere();
+  g.userData.detailIndexCounts=grassDrawCounts;
   return g;
 }
 
 export function makeBlades(ctx,parent,view,brush){
   const T=ctx.THREE;
   if(ctx.software||ctx.renderer?.software||!T.InstancedMesh)return null;
-  const radius={value:6.9},time={value:0};
+  const radius={value:6.2},time={value:0};
   const geometry=bladeGeometry(T);
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   material.name='Тонкие стебли';
-  material.customProgramCacheKey=()=> 'quiet-blades-2';
+  material.customProgramCacheKey=()=> 'quiet-blades-3';
   material.onBeforeCompile=shader=>{
     shader.uniforms.bladeTime=time;shader.uniforms.bladeRadius=radius;
     shader.uniforms.brushTrail=brush.uniform;
@@ -59,7 +94,9 @@ export function makeBlades(ctx,parent,view,brush){
         float fade=1.-smoothstep(bladeRadius-1.65,bladeRadius,distanceXZ);
         float phase=dot(root,vec2(.57,.74))+position.x*.38;
         float gust=sin(phase+bladeTime*.93)+.36*sin(phase*2.1+bladeTime*2.38);
-        vec2 breeze=vec2(.117,-.061)*gust*position.y*position.y;
+        float shiver=sin(bladeTime*3.12+phase*1.72+position.x*11.+position.z*7.);
+        vec2 breeze=(vec2(.108,-.056)*gust+vec2(.012,.009)*shiver)*
+          position.y*position.y;
         transformed.xz+=vec2(dot(instanceMatrix[0].xz,breeze),dot(instanceMatrix[2].xz,breeze));
         if(distanceXZ<2.8 && position.y>0. && instanceMatrix[3].y<.15){
           vec3 touch=footPressure(root,min(1.,position.y*1.35));
@@ -123,8 +160,8 @@ export function makeBlades(ctx,parent,view,brush){
   }
   function setQuality(q){
     high=q==='high';
-    radius.value=q==='high'?6.9:q==='medium'?5.1:3.8;
-    geometry.setDrawRange(0,9*(q==='high'?12:q==='medium'?8:5));
+    radius.value=q==='high'?6.2:q==='medium'?5.05:3.64;
+    geometry.setDrawRange(0,geometry.userData.detailIndexCounts[q==='high'?2:q==='medium'?1:0]);
     heldX=heldZ=Infinity;
     update(time.value,ctx.camera?.position||{x:0,z:32});
   }

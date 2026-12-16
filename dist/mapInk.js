@@ -115,12 +115,7 @@ export function surveyBase(){
       label(-17,-6.8,'ПЕРЕУЛОК','end'),
       label(16,-26,'ОРАНЖЕРЕЯ','start'),
       '<g class="qd-sketch-notes">'+label(-24.4,-45,'МОСТ','start')+label(-12.2,-44,'НАСТИЛ','start')+'</g>',
-    '</g>',
-    '<g transform="translate(24 -60)" fill="#e2e4cf" stroke="#e2e4cf" stroke-width=".32">',
-      '<path d="M0 -3.4L-1.75 2.7L0 1.15L1.75 2.7Z" fill="none"/><path d="M0 -3.4V1.15L-1.75 2.7Z"/>',
-      '<text font-size="3.1" font-weight="700" text-anchor="middle" stroke="none" y="-4.8">С</text>',
-    '</g>',
-    '<g transform="translate(16.5 31.7)" fill="#e2e4cf"><path d="M0 0v1.2h10V0M5 0v1.2" stroke="#e2e4cf" stroke-width=".43" fill="none"/><text x="5" y="-1.12" font-size="2.9" text-anchor="middle" font-weight="700">10 м</text></g>'
+    '</g>'
   ].join('');
   return base;
 }

@@ -10,7 +10,10 @@ function oldGlass(b,r,a,c,e,f,chance=.53){
   if(k>chance+.18)return;
   const col=r.pick([0xbdcfc6,0xc0cbbb,0xaabeb9,0xc5cbbc]);
   if(k<chance*.57){
-    b.face('relicGlass',col,[a,c,e,f],uvRect(.049,.016,.924,.974));
+    // Grime and old putty at the lower rail, pale sky at the top. Vary
+    // individual panes without changing the broken-pane distribution.
+    b.face('relicGlass',[tint(col,.65),tint(col,.75),tint(col,1.1),col],
+      [a,c,e,f],uvRect(.049,.016,.924,.974));
     if(r()<.18)b.face('ribbon',0x9ca395,[a,c,e,f],tile(3));
     return;
   }
@@ -19,6 +22,37 @@ function oldGlass(b,r,a,c,e,f,chance=.53){
   b.face('relicGlass',col,[a,B,A],[[0,0],[.45,0],[0,.45]]);
   if(k<chance+.09)b.face('relicGlass',col,[C,e,D],[[1,.64],[1,1],[.65,1]]);
   if(r()<.42)b.face('relicGlass',col,[B,c,lerp(c,e,.13)],[[.35,0],[1,0],[1,.13]]);
+}
+function stormWear(b){
+  const age=rng(2455134);
+  // Roof runoff formerly exited at these corners. The trough at the east
+  // is broken; the other is still tied to the frame with two steel saddles.
+  for(const s of [-1,1]){
+    const x=s*(w-.038),z=d+.13;
+    b.tube('metal',0x6a6855,[x,eave-.093,z],[x,eave-.26,z+.14],.058,.056,6);
+    b.tube('metal',0x5d6457,[x,eave-.26,z+.14],[x,.79,z+.155],.056,.054,6,false);
+    if(s<0){
+      b.tube('metal',0x555d50,[x,.79,z+.155],[x,.247,z+.2],.054,.051,6,false);
+      b.tube('metal',0x656857,[x,.247,z+.2],[x-.12,.157,z+.385],.052,.052,6,false);
+    }
+    for(const y of [.93,1.98])
+      b.box('metal',0x6b6b5b,x,y,z+.142,.135,.038,.142,31);
+    for(let i=0;i<4;i++){
+      const u=x-age(.16,.42)*s;
+      b.pane('stain',age.pick([0x626e53,0x737552,0x746e54]),u,age(.26,.39),d+.111,
+        age(.13,.33),age(.28,.62),tile(age.pick([6,10,13])));
+    }
+  }
+  // Foot traffic wiped the centre; water and crushed leaves collect along
+  // the entrance edges and beside the raised beds, not as evenly spaced bands.
+  for(const [x,z,cx,cz] of [[-.83,4.14,.42,.49],[.74,4.22,.42,.62],[-2.81,1.74,1.02,.37],[3.1,1.70,1.11,.40],[-2.52,-1.62,.75,.32]]){
+    for(let i=0;i<5;i++){
+      b.at(x+age(-cx,cx),.081,z+age(-cz,cz),age(-PI,PI),()=>{
+        b.floor('stain',age.pick([0x8c9672,0xa3a181,0x72765d]),0,0,0,
+          age(.21,.6),age(.14,.46),tile(age.pick([6,7,10,11,15])));
+      });
+    }
+  }
 }
 function planter(b,r,x,z,width,depth,stone=false){
   const h=stone?.475:.38,base=stone?'brick':'timber',col=stone?0xc2b7a3:0x85694d;
@@ -291,6 +325,7 @@ export function glasshouse(b) {
       b.ivy(-4.118,4.087,1.523,2.383,3.646,0,1,.89);
       b.ivy(3.805,4.387,-.234,1.561,2.622,0,-1,.91);
       b.ivy(.691,3.921,-1.521,1.642,1.062,0,-1,.74);
+      stormWear(b);
     });
   },true);
   for(const s of [-1,1]){

@@ -7,6 +7,24 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const north=(a,b)=>Math.atan2(b.x-a.x,a.z-b.z);
 
+/** Distance to the first real corner, not to the next sampled path vertex. */
+export function turnDistance(position,path,index) {
+  if(!path?.[index+1])return null;
+  let distance=dist(position,path[index]);
+  // The true incoming corridor starts at the last route vertex, not the
+  // player's transient offset while looking around or avoiding a prop.
+  for(let i=index;i<path.length-1;i++){
+    const a=path[i-1]??position,b=path[i],c=path[i+1];
+    if(dist(a,b)>=.65&&dist(b,c)>=.65){
+      const angle=Math.abs(wrap(north(a,b)-north(b,c)));
+      if(angle>=.62)return Math.max(1,Math.ceil(distance));
+    }
+    distance+=dist(b,c);
+    if(distance>12)return null;
+  }
+  return null;
+}
+
 function fromLine(p,a,b){
   const u=b.x-a.x,v=b.z-a.z;
   const t=clamp(((p.x-a.x)*u+(p.z-a.z)*v)/Math.max(.000001,u*u+v*v),0,1);
@@ -88,7 +106,7 @@ export function createGuide(ctx){
         if(goal.visited)ctx.notify?.('Вы на месте: '+goal.title.toLocaleLowerCase('ru')+'.');
         return stopped();
       }
-      return {id:goal.id,title:goal.title,angle,meters:0};
+      return {id:goal.id,title:goal.title,angle,meters:0,look:true};
     }
     const now=ctx.elapsed||0;
     let point=path[index];
@@ -110,7 +128,8 @@ export function createGuide(ctx){
     if(!point)return {id:goal.id,title:goal.title,angle:wrap(heading+p.yaw),meters:0};
     return {
       id:goal.id,title:goal.title,angle:wrap(north(p,point)+p.yaw),
-      meters:Math.max(1,Math.ceil(remaining+dist(p,point)))
+      meters:Math.max(1,Math.ceil(remaining+dist(p,point))),
+      turn:turnDistance(p,path,index)
     };
   }
   return {set,clear,step,get active(){return !!goal;},get plans(){return plans;}};

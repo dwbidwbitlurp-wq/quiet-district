@@ -60,9 +60,12 @@ const DIGITS=[
 function fingers(T,mesh) {
   const geo=mesh.geometry,p=geo.attributes.position,n=geo.attributes.normal;
   const rest=p.array.slice(),normal=n.array.slice(),points=[];
+  let fingertip=0,nearest=Infinity;
   for(let i=0;i<rest.length;i+=3) {
     const x=rest[i],y=rest[i+1],z=rest[i+2];
     if(y<.052)continue;
+    const pad=(x-.041)**2+(y-.178)**2+(z-.027)**2;
+    if(pad<nearest){nearest=pad;fingertip=i/3;}
     let best=.00049,digit=-1,phase=0;
     for(let j=0;j<DIGITS.length;j++){
       const [base,len,start,end,z0,curl]=DIGITS[j];
@@ -78,21 +81,25 @@ function fingers(T,mesh) {
   const data=new Float32Array(points);
   p.setUsage(T.DynamicDrawUsage);n.setUsage(T.DynamicDrawUsage);
   const tension=new Float32Array(5);
-  return (time,open,hold)=>{
+  const curl=[.72,.67,.59,.51,.28];
+  return (time,open,hold,grip=0,tip)=>{
     for(let i=0;i<5;i++){
-      tension[i]=(1-open)*(.33-.038*i)+.038*sin(time*1.83+i*.81)+.024*hold*cos(time*1.1+i);
+      tension[i]=(1-open)*(.33-.038*i)+.038*sin(time*1.83+i*.81)+.024*hold*cos(time*1.1+i)+grip*curl[i];
     }
     for(let k=0;k<data.length;k+=4){
       const i=data[k],digit=data[k+1],w=data[k+2],u=data[k+3];
       const b=DIGITS[digit],phi=w*tension[digit],cs=cos(phi),sn=sin(phi);
       const y=rest[i+1]-b[0],z=rest[i+2]-b[4];
-      p.array[i]=rest[i]-(1-open)*w*u*.16*b[3];
-      p.array[i+1]=b[0]+y*cs-z*sn;
+      const thumb=digit===4?grip*w*u:0;
+      p.array[i]=rest[i]-(1-open)*w*u*.16*b[3]-.023*thumb;
+      p.array[i+1]=b[0]+y*cs-z*sn+.023*thumb;
       p.array[i+2]=b[4]+y*sn+z*cs;
       n.array[i+1]=normal[i+1]*cs-normal[i+2]*sn;
       n.array[i+2]=normal[i+1]*sn+normal[i+2]*cs;
     }
     p.needsUpdate=n.needsUpdate=true;
+    // The reach solver follows the actual deformed fingertip on either LOD.
+    if(tip)tip.fromBufferAttribute(p,fingertip);
   };
 }
 
@@ -225,5 +232,5 @@ export function buildGesture(ctx,animal,face,lite,makeMesh) {
     }
     bend(t,easeIn,hold);
   }
-  return {root,hand,coat,start,update,reframe};
+  return {root,hand,coat,start,update,reframe,bend};
 }

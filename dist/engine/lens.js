@@ -1,4 +1,5 @@
 import {localAir,roomAt,smooth} from '../atmosphere/math.js';
+import {viewVolume,VOLUME_GLSL} from '../atmosphere/volume.js';
 // Smooth transitions over several metres prevent exposure jumps at doors.
 function balance(position,q) {
   const {x,z}=position;
@@ -65,6 +66,9 @@ uniform sampler2D depthImage;
 uniform vec2 pixel;
 uniform vec2 nearFar;
 uniform vec2 plane;
+uniform vec2 viewShift;
+uniform mat4 viewToWorld;
+uniform vec3 vaporBands;
 uniform vec4 strength;
 uniform vec4 region;
 uniform vec4 accent;
@@ -74,10 +78,11 @@ varying vec2 vUV;
 float worldDepth(float d){
   return nearFar.x*nearFar.y/(nearFar.y-d*(nearFar.y-nearFar.x));
 }
-#ifndef LIGHTWEIGHT
 vec3 eyePosition(vec2 uv,float z) {
-  return vec3((uv*2.-1.)*z*plane, -z);
+  return vec3((uv*2.-1.+viewShift)*z*plane, -z);
 }
+${VOLUME_GLSL}
+#ifndef LIGHTWEIGHT
 float blocker(vec3 center, vec3 norm, vec2 offset) {
   vec2 uv=clamp(vUV+offset,vec2(.0001),vec2(.9999));
   float other=worldDepth(texture2D(depthImage,uv).r);
@@ -136,21 +141,37 @@ void main(){
   float d=texture2D(depthImage,vUV).r;
   float z=worldDepth(d);
   vec3 color=softenEdge(texture2D(image,vUV).rgb);
-  #ifndef LIGHTWEIGHT
   vec3 p=eyePosition(vUV,z);
+  #ifndef LIGHTWEIGHT
   vec3 raw=cross(dFdx(p),dFdy(p));
   vec3 n=raw*inversesqrt(max(dot(raw,raw),1.e-14));
   if(dot(n,p)>0.) n=-n;
-  if(z<24. && strength.x>0.)color*=1.-strength.x*ambientContact(p,n,z);
+  // Depth from the opposite side of a wire is not a contact shadow.
+  // Normal derivatives remain reliable along a genuinely steep plane,
+  // but reject jumps that cross a near silhouette into the far world.
+  float stepSize=2.*z*max(plane.x*pixel.x,plane.y*pixel.y);
+  float support=1.-smoothstep(3.2,12.,max(abs(dFdx(z)),abs(dFdy(z)))/max(.001,stepSize));
+  if(z<24. && support>.002 && strength.x>0.)
+    color*=1.-strength.x*support*ambientContact(p,n,z);
   vec3 haze=texture2D(glow,vUV).rgb;
   float halo=1.-accent.w*smoothstep(.35,.76,metric(color));
-  color+=haze*vec3(1.,.945,.862)*(strength.y*halo);
+  vec3 scatter=mix(vec3(1.000,.985,.954),vec3(1.050,.933,.756),accent.y*.83);
+  color+=haze*scatter*(strength.y*halo);
   #endif
-  // The thin mist starts behind the animal. Reconstruct the far field
-  // with the exact missing optical depth, retaining the distant skyline.
-  if(optical.w>0. && d<.9999999) {
-    float k=smoothstep(14.,21.,z);
-    color=mix(color,optical.rgb,1.-exp(-optical.w*z*z*k));
+  // A true low layer over the road and meadow. Reconstruct the world ray
+  // instead of sticking a translucent bank to the frame or all far depth.
+  // Leave the procedural sky at its own white point; the layer tapers as
+  // the ray climbs out of it and ends naturally against the horizon.
+  if(d<.9999999){
+    vec3 outPoint=(viewToWorld*vec4(p,1.)).xyz;
+    float shelter=canopyShelter(outPoint);
+    if(shelter>0.)color*=mix(vec3(1.),vec3(.31,.385,.46),shelter);
+    float veiling=worldVeil(viewToWorld[3].xyz,outPoint,length(p),vaporBands);
+    if(optical.w>0.) {
+      float k=smoothstep(14.,24.,z);
+      color=mix(color,optical.rgb,1.-exp(-optical.w*z*z*k));
+    }
+    color=mix(color,VAPOR_COLOR,veiling);
   }
   // Preserve the artist-authored horizon. It is the only depth=1 surface.
   vec3 sky=color;
@@ -166,18 +187,22 @@ void main(){
   float bell=4.*y*(1.-y);
   float mask=bell*smoothstep(.070,.39,y)*(1.-smoothstep(.55,.91,y));
   float falloff=(1.-.32*smoothstep(12.,35.,z))*(1.-smoothstep(50.,110.,z));
-  float sunny=roll(y,.932,.165,.010)*.946;
-  float brick=roll(y,.872,.136,.0047)*.954;
+  float sunny=roll(y,.941,.159,.010)*.974;
+  float brick=roll(y,.886,.153,.0052)*.893;
   float lift=falloff*(mix(sunny,brick,accent.x)*region.x+.039*region.z*mask);
   c+=mix(vec3(1.),c/max(.006,y),lift>0. ? .17 : 1.)*lift;
-  c+=region.x*(1.-smoothstep(.12,.62,y))*vec3(.005,.002,.013);
-  c=mix(c,vec3(dot(c,vec3(.2126,.7152,.0722))),region.x*.033+region.z*.068);
+  c+=region.x*(1.-smoothstep(.12,.62,y))*vec3(.002,.006,.009);
+  c=mix(c,vec3(dot(c,vec3(.2126,.7152,.0722))),region.x*.049+region.z*.051);
   // A cool green reflection over water and the warm shadow of old timber.
   c+=bell*region.z*vec3(-.008,.000,.024);
-  c+=bell*accent.x*vec3(.018,.012,.033);
+  c+=bell*accent.x*vec3(-.002,.007,.013);
   c*=1.-accent.x*.042*smoothstep(.42,.88,y);
   c*=mix(vec3(1.),vec3(.99,.88,.84),region.y*(1.-smoothstep(.55,.93,y)));
-  c*=1.-(.22*region.y+.44*region.w)*(1.-smoothstep(.095,.46,y));
+  c*=1.-(.26*region.y+.43*region.w)*(1.-smoothstep(.090,.46,y));
+  // Far apertures stay bright; the unlit foreground and the warm near floor
+  // retain detail without sharing the window shoulder.
+  float roomToe=region.y*(1.-smoothstep(4.5,13.2,z))*(1.-smoothstep(.035,.334,y));
+  c*=1.-roomToe*.19;
   c+=mask*region.w*vec3(.091,.096,.038);
   // Backlit leaves read as a silhouette while the pale walls and sky
   // keep their hue. Restrict this to the arbour, not the whole clearing.
@@ -186,9 +211,9 @@ void main(){
   c*=1.-accent.z*(.21+.42*ivy)*(1.-smoothstep(.075,.32,y));
   // Backlit blades in the foreground keep their dark side against the
   // opening. Distant trees and the animal retain their own mist and hue.
-  float blades=accent.w*(1.-smoothstep(.76,2.53,z))*(1.-smoothstep(.36,.79,y));
-  c*=1.-blades*(.22+.31*ivy);
-  c*=mix(vec3(1.),vec3(1.06,.928,1.04),blades);
+  float blades=accent.w*(1.-smoothstep(1.04,3.8,z))*(1.-smoothstep(.42,.85,y));
+  c*=1.-blades*(.26+.37*ivy);
+  c*=mix(vec3(1.),vec3(.976,.99,1.016),blades);
   c*=1.-accent.y*.064;
   // Ease the white point when looking out through an opening. A bounded
   // shoulder protects the detail in dirty glass without clipping the sun.
@@ -202,13 +227,28 @@ void main(){
   float mapped=dot(c,vec3(.2126,.7152,.0722));
   float top=max(c.r,max(c.g,c.b));
   if(top>1.)c=mix(vec3(mapped),c,clamp((1.-mapped)/max(.001,top-mapped),0.,1.));
-  gl_FragColor=vec4(clamp(c,0.,1.),strength.w);
+  // Interleaved quantisation dither, below one display code value. Keep
+  // black apertures and the user's optional film-grain setting independent.
+  vec3 dither=vec3((fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/255.);
+  gl_FragColor=vec4(clamp(c+dither*smoothstep(.012,.065,mapped),0.,1.),strength.w);
 }
 `;
 
 // Rotated subpixel pattern for a single, deliberate still. Coordinates
 // are in *output* pixels and sum to zero in either direction.
 const EXPOSURES=[[-.125,-.375],[.375,-.125],[.125,.375],[-.375,.125]];
+
+function targetSamples(renderer) {
+  // A positive MAX_SAMPLES is not sufficient for multisampled float colour.
+  // Match the exact colour and depth formats used by the scene target.
+  try{
+    const gl=renderer.getContext();
+    const float=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES);
+    const depth=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,gl.SAMPLES);
+    return [4,2].find(count=>float.includes(count)&&depth.includes(count))||0;
+  }catch{return 0;}
+}
+
 export function createLens(ctx) {
   const {THREE:T,renderer,camera,scene}=ctx;
   let supported = !ctx.software && renderer.isWebGLRenderer &&
@@ -240,7 +280,8 @@ export function createLens(ctx) {
     const result=material(LENS_FRAGMENT,{
       image:{value:null},glow:{value:null},depthImage:{value:null},
       pixel:{value:new T.Vector2()},nearFar:{value:new T.Vector2()},
-      plane:{value:new T.Vector2()},accent:{value:new T.Vector4()},optical:{value:new T.Vector4()},
+      plane:{value:new T.Vector2()},viewShift:{value:new T.Vector2()},viewToWorld:{value:camera.matrixWorld},
+      vaporBands:{value:new T.Vector3()},accent:{value:new T.Vector4()},optical:{value:new T.Vector4()},
       region:{value:new T.Vector4()},strength:{value:new T.Vector4(1,.11,1,1)}
     },true);
     result.blendSrc=T.SrcAlphaFactor;result.blendDst=T.OneMinusSrcAlphaFactor;
@@ -258,7 +299,8 @@ export function createLens(ctx) {
     const light=compact?null:new T.WebGLRenderTarget(1,1,hdrOpts);
     const scratch=compact?null:new T.WebGLRenderTarget(1,1,hdrOpts);
     const size=new T.Vector2();
-    let w=0,h=0;
+    const maxSamples=compact||ctx.mobile?0:targetSamples(renderer);
+    let noSample=false,enoughFrames=false,w=0,h=0;
     function inspect(target) {
       renderer.setRenderTarget(target);
       const gl=renderer.getContext();
@@ -269,11 +311,28 @@ export function createLens(ctx) {
     }
     function run(weight=1,edge=1) {
       renderer.getDrawingBufferSize(size);
-      if(w!==size.x || h!==size.y) {
+      const resized=w!==size.x||h!==size.y;
+      // Use hardware coverage only for a bounded desktop buffer. If the
+      // requested formats cannot actually resolve here, keep film optics
+      // and use its inexpensive edge filter for the rest of the session.
+      if(ctx.fps>=52)enoughFrames=true;
+      if(ctx.fps>0&&ctx.fps<38&&source.samples)noSample=true;
+      const budget=size.x*size.y*maxSamples<=5400000;
+      const ask=!noSample&&!ctx.settings.battery&&budget&&(enoughFrames||ctx.mode==='photo')?maxSamples:0;
+      if(resized||source.samples!==ask){
+        if(!resized)source.dispose();
+        source.samples=ask;
         w=size.x;h=size.y;
         source.setSize(w,h);
-        inspect(source);
-        if(!compact){
+        try{inspect(source);}
+        catch(error){
+          if(!source.samples)throw error;
+          source.dispose();
+          source.samples=0;
+          noSample=true;
+          inspect(source);
+        }
+        if(!compact&&resized){
           light.setSize(Math.max(1,w>>2),Math.max(1,h>>2));
           scratch.setSize(light.width,light.height);
           inspect(light);inspect(scratch);
@@ -304,8 +363,8 @@ export function createLens(ctx) {
       if(!compact){
         // Find the softer rim at an ivy opening without lifting the bright
         // sky itself or changing the number of draws and texture taps.
-        const scatter=Math.max(mist,alley*.79,chapel*.53);
-        bright.uniforms.kneeRange.value.set(.60-.421*scatter,1.34-.48*scatter);
+        const scatter=Math.max(mist,alley*.55,chapel*.56,inside*.23);
+        bright.uniforms.kneeRange.value.set(.64-.421*scatter,1.37-.48*scatter);
         renderer.setRenderTarget(light);
         pass.material=bright;
         renderer.render(screen,camera2D);
@@ -324,10 +383,13 @@ export function createLens(ctx) {
         1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5]
       );
       result.uniforms.nearFar.value.set(camera.near,camera.far);
+      result.uniforms.viewShift.value.set(camera.projectionMatrix.elements[8],camera.projectionMatrix.elements[9]);
+      const vapor=viewVolume(camera.position.z);
+      result.uniforms.vaporBands.value.set(vapor.street,vapor.basin,vapor.ravine);
 
       result.uniforms.region.value.set(district,inside,park,grove);
       result.uniforms.accent.value.set(alley,chapel,clearing,mist);
-      result.uniforms.strength.value.set(1,.087+.013*mist,edge,weight);
+      result.uniforms.strength.value.set(1,.087+.013*mist,edge*(source.samples?.62:1),weight);
       renderer.setRenderTarget(null);
       if(weight===1){renderer.render(screen,camera2D);return;}
       // Running average of the tone-mapped exposures directly on the
@@ -357,7 +419,7 @@ export function createLens(ctx) {
       source.dispose();light?.dispose();scratch?.dispose();
       tri.dispose();bright.dispose();blur.dispose();result.dispose();
     }
-    return {run,expose,dispose,compact};
+    return {run,expose,dispose,compact,get samples(){return source.samples;}};
   }
   function dispose() {
     if(profile) profile.dispose();
@@ -388,5 +450,5 @@ export function createLens(ctx) {
       direct();
     }
   }
-  return {render,dispose,get active(){return active;},get supported(){return supported;}};
+  return {render,dispose,get active(){return active;},get supported(){return supported;},get samples(){return profile?.samples||0;}};
 }

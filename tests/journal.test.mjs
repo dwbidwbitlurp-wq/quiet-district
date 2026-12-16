@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {journalState,routeCaption} from '../dist/cartography.js';
+import {journalState,routeCaption,nearestUnfound} from '../dist/cartography.js';
 import {OBSERVATIONS} from '../dist/engine/observations.js';
 import {CLUES} from '../dist/engine/story.js';
 
@@ -37,6 +37,17 @@ test('journal route labels round up like the HUD and give correct bearings',()=>
   assert.equal(routeCaption([zero,{x:-10,z:-10}]),'15 м · Сначала на северо-запад');
   assert.equal(routeCaption([zero,{x:6,z:0},{x:6,z:12}]),'18 м · Сначала на восток');
   assert.equal(routeCaption([zero,{x:0,z:15}]),'15 м · Сначала на юг');
+});
+test('nearest objective uses the walkable route rather than the direct distance, without exposing extras',()=>{
+  const start={x:0,z:0};
+  const items=[{id:'first',x:3,z:0},{id:'second',x:8,z:0},{id:'seen',found:true},{id:'park',walkTo:true}];
+  const lookup=item=>{
+    if(item.id==='first')return [start,{x:2,z:5},item];
+    if(item.id==='second')return [start,item];
+    throw Error('looked up a found or optional destination');
+  };
+  assert.deepEqual(nearestUnfound(items,lookup),{item:items[1],metres:8});
+  assert.equal(nearestUnfound(items,()=>null),null);
 });
 
 test('postcard, origami and backpack remain the only three counts after extra walks appear',()=>{

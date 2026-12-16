@@ -37,27 +37,108 @@ function ribbonCable(b,a,c,n,sag,rad=.012,col=0x323532) {
     b.tube('flat',col,prev,point,rad,rad,5,false);prev=point;
   }
 }
-function lostWindow(b,r,x,y,z,w,h,style=0,broken=false) {
+// A window well has a shell edge, four angled returns and an independently
+// glazed rebate. In the cut hotel wings the pane really is behind the wall;
+// elsewhere a shallow built-up casing gives old solid shells the same detail.
+const opening=.061;
+function windowReveal(b,x,y,z,w,h,recess,kind) {
+  const edges=[[x-w*.5-opening,y-h*.5-opening],[x+w*.5+opening,y-h*.5-opening],
+    [x+w*.5+opening,y+h*.5+opening],[x-w*.5-opening,y+h*.5+opening]];
+  const inset=recess?.033:.013;
+  const outer=recess?z-.015:z+.083;
+  const inner=recess?z-recess:z+.005;
+  const a=edges.map(([X,Y])=>[X,Y,outer]);
+  const c=edges.map(([X,Y])=>[X+(x>X?inset:-inset),Y+(y>Y?inset:-inset),inner]);
+  const stone=kind===2?0xa9a08c:0xbdb6a4;
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4;
+    b.face('stone',stone,[a[i],a[j],c[j],c[i]],null,
+      i===0?[.98,.93,.52,.56]:i===2?[.48,.46,.32,.32]:[.76,.81,.40,.44]);
+  }
+  return inner;
+}
+// Profile facing the player, with a bright shoulder and a darker return
+// toward the glass. Two quads replace a six-sided box where the rear and
+// ends disappear into adjoining rails.
+function sashBar(b,m,col,x,y,z,w,h,vertical=false) {
+  const l=x-w*.5,r=x+w*.5,a=y-h*.5,c=y+h*.5;
+  if(vertical) {
+    b.face(m,col,[[l,a,z],[x,a,z+.024],[x,c,z+.024],[l,c,z]],null,1.10);
+    b.face(m,col,[[x,a,z+.024],[r,a,z],[r,c,z],[x,c,z+.024]],null,.77);
+  } else {
+    b.face(m,col,[[l,a,z],[r,a,z],[r,y,z+.024],[l,y,z+.024]],null,.74);
+    b.face(m,col,[[l,y,z+.024],[r,y,z+.024],[r,c,z],[l,c,z]],null,1.13);
+  }
+}
+function windowGlass(b,r,x,y,z,w,h,index,broken,tintColor,depth) {
+  const [ul,ur,,ut]=tile(index);
+  const local=(u,v)=>[x+w*(u-.5),y+h*(v-.5),z];
+  const uv=([u,v])=>[ul[0]+u*(ur[0]-ul[0]),ul[1]+v*(ut[1]-ul[1])];
+  // Occluded room behind a break, not black paint on top of a pane.
+  const col=tintColor;
+  if(broken&&depth){
+    const lower=r()<.64,lo=lower?0:.51,hi=lower?.51:1;
+    const seam=lower?hi:lo;
+    const intact=lower?[[0,hi],[1,hi],[1,1],[0,1]]:[[0,0],[1,0],[1,lo],[0,lo]];
+    b.face('slum',col,intact.map(p=>local(...p)),intact.map(uv),
+      lower?[.85,.94,1.25,1.17]:[.69,.75,.98,.90]);
+    const q=.72-r(.0,.32),fracture=r(.13,.41),angle=lower?1:-1;
+    const mirror=r()<.5,dist=hi-lo;
+    // Leave genuine clearance between larger jagged pieces and the rubble
+    // shadow behind. Scratch highlights are widest at the broken bottom.
+    const frag=(p,boost)=>{
+      if(mirror)p=p.map(([u,v])=>[1-u,v]);
+      // The remaining shards must face outward even when mirrored or inverted.
+      if(lower!==mirror)p=p.slice().reverse();
+      b.face('slum',p.map((_,i)=>tint(col,i===2?1.14:.93)),p.map(q=>local(...q)),p.map(uv),boost);
+    };
+    frag([[0,seam],[q,seam],[.198,seam-angle*dist*fracture],[0,seam-angle*dist*.76]],.97);
+    // Opposite shard at the far sill, with its own stained edge.
+    frag([[1,seam-angle*dist],[.64,seam-angle*dist],[.89,seam-angle*dist*.615]],.78);
+  }else{
+    b.pane('slum',col,x,y,z,w,h,tile(index),[.78,.71,1.12,1.174]);
+  }
+}
+function lostWindow(b,r,x,y,z,w,h,style=0,broken=false,recess=0) {
   const edge=r.pick([0x6f6552,0x83745d,0x6b655a,0x6c6661]);
   const frame=style===2?0x797264:style===1?0xaaa593:0x958975;
   const transom=style===2?.117:.094;
-  // A black reveal, weathered panel and a tiny projecting stone lintel.
-  b.pane('flat',0x2d302b,x,y,z,w+.14,h+.14);
+  const [wx,wy,wz]=b.point(x,y,z),local=rng((wx*74829^wy*96383^wz*126031)|0);
   let index=broken?r.pick([7,11,12,13,14,15]):r.pick([0,1,2,4,5,6,8,9,10]);
-  b.pane('slum',tint(0xd0d2c8,r(.73,1.12)),x,y,z+.014,w,h,tile(index));
-  b.box('stone',r.pick(stones),x,y-h*.5-.084,z+.085,w+.29,.144,.228,61);
-  b.box('flat',0x645d4f,x,y-h*.5-.172,z+.014,w+.249,.054,.04,1);
+  const glassColor=tint(0xd0d2c8,r(.73,1.12));
+  if(!recess)b.pane('flat',0x353732,x,y,z,w+.14,h+.14);
+  const rebate=windowReveal(b,x,y,z,w,h,recess,style);
+  const deepBreak=broken&&recess&&local()<.81;
+  const paneColor=recess?tint(glassColor,local(.826,1.076)):glassColor;
+  if(recess) {
+    // The recess stays dark through glazing kisses and corners, instead of
+    // opening an accidental light leak into the inaccessible bulk shell.
+    b.pane('flat',0x222522,x,y,rebate-.006,w+.092,h+.092);
+    if(!broken||deepBreak)index=3;
+  }
+  windowGlass(b,local,x,y,rebate+.014,w,h,index,broken,paneColor,deepBreak);
+  // Worn stone sill with an outward pitch, chamfer, and darker drip edge.
+  const l=x-w*.5-.141,R=x+w*.5+.145,Y=y-h*.5-.028;
+  const pivot=local(-.009,.008),Z=z+.188;
+  const sill=r.pick(stones);
+  b.face('stone',sill,[[l,Y-.04,Z],[R,Y-.036,Z],[R,Y+.008,Z-.018],[l,Y+.01,Z-.018]],
+    null,[.69,.73,.96,.93]);
+  b.face('stone',sill,[[l,Y+.01,Z-.018],[R,Y+.008,Z-.018],[R,Y+.034,z-.028],[l,Y+.034+pivot,z-.028]],
+    null,[1.09,1.12,.84,.83]);
+  b.face('stone',sill,[[R,Y-.04,Z],[l,Y-.04,Z],[l,Y-.076,z],[R,Y-.076,z]],null,.53);
+  b.face('stone',sill,[[l,Y-.076,z],[l,Y+.034+pivot,z-.028],[l,Y+.01,Z-.018],[l,Y-.04,Z]],null,.67);
+  b.face('stone',sill,[[R,Y-.04,Z],[R,Y+.008,Z-.018],[R,Y+.034,z-.028],[R,Y-.076,z]],null,.81);
   if(style!==3) {
-    b.box('stone',tint(frame,1.26),x,y+h*.5+.105,z+.07,w+.254,.17,.171,61);
-    b.box('flat',0x373b34,x,y+h*.5-.016,z+.041,w+.106,.067,.062,1);
+    b.box('stone',tint(frame,1.26),x,y+h*.5+.103,z+.071,w+.254,.153,.151,61);
     for(const s of [-1,1]) {
       const px=x+s*(w*.5+.084);
-      b.box('stone',frame,px,y,z+.036,transom,h+.127,.129,13);
+      b.box('stone',frame,px,y,z+.029,transom,h+.127,.106,13);
     }
   }
-  if(style===2) {
-    b.box('metal',0x4c463a,x,y,z+.054,.047,h,.062,13);
-    b.box('metal',edge,x,y-.02,z+.052,w,.071,.071,49);
+  if(style===2||recess) {
+    const m=style===2?'metal':'timber',col=style===2?0x4c463a:0x645d4e;
+    if(!deepBreak||local()<.64)sashBar(b,m,col,x+.009*local.sign(),y,rebate+.031,.044,h,true);
+    sashBar(b,m,edge,x,y-.02,rebate+.031,w,.064);
   }
   if(broken&&r()<.32&&style!==3) {
     b.at(x,y+.13,z+.139,0,()=>{
@@ -139,24 +220,74 @@ function ivyPrograms(b,r,span,h,z=.184,count=3){
     drip(b,r,x,y,z*.4,w*.91,height*1.11,true);
   }
 }
+// Alternating header/stretcher blocks carry the chamfer around the
+// corner. Retain the joint as a narrow recess instead of outlining stone
+// with black paint. The rear sits inside the original building envelope.
+function quoinStack(b,r,x,low,high,z,side=1,wide=.53) {
+  const count=Math.floor((high-low)/.324),height=(high-low)/count;
+  for(let i=0;i<count;i++){
+    const end=i%2===0,span=wide*(end?1:.547)*r(.90,1.10);
+    const y=low+(i+.5)*height;
+    const c=r.pick([0xbdaf96,0xab9d86,0xc0b29d,0xcbbba1]);
+    const d=end?.072:.061;
+    b.box('stone',c,x+side*span*.48,y+r(-.008,.008),z+d*.242,span,height-.027,d,29);
+  }
+}
+function wallAnchor(b,x,y,z,broken=false) {
+  // A blacksmith's holdfast holds the end of the pipe or timber in place.
+  // Outward depth remains inside the projecting lintel and its collision.
+  const lay=0x594a40,outer=z+.04;
+  b.box('metal',lay,x,y,z,.191,.116,.052,29);
+  b.box('metal',0x88664f,x,y,outer,.092,.057,.091,13);
+  for(const s of [-1,1]){
+    if(broken&&s<0)continue;
+    b.tube('metal',0x675749,[x+s*.070,y,outer-.023],[x+s*.075,y+.003,outer+.005],.017,.014,5,false);
+  }
+}
 function facade(b,r,w,h,opts={}){
-  const {start=3.48,rows=3,columns=4,base=0,style=0,broken=.31,ivy=2,graffiti=false}=opts;
+  const {start=3.48,rows=3,columns=4,base=0,style=0,broken=.31,ivy=2,graffiti=false,skin}=opts;
   const bay=w/columns,dy=(h-start-.38)/rows;
   const windowW=clamp(bay*.61,1.04,2.24),windowH=clamp(dy*.632,1.12,2.45);
   const stone=style===1?0xc1b9a9:style===2?0xada18d:0xa8a08c;
+  // Irregular damp/shaded bands are in wall space and share one seamless
+  // plaster texture across every aperture. No overlaid rectangles or shader
+  // cost, and the same ageing reads through the software renderer.
+  const field=(x,y)=> {
+    const runoff=.5+.5*Math.sin(.63*x+.194*y+skin.seed)*Math.cos(.301*x-.27*y);
+    const erosion=.44+.28*Math.sin(1.71*x-.147*y+skin.seed)+.22*Math.cos(.814*x+.71*y);
+    const splash=Math.max(0,1-(y-skin.foot)/4.21);
+    return .94+.18*runoff-.37*splash*(.4+erosion)-.11*erosion*(1-runoff);
+  };
+  const makeWall=(l,r,bottom,top)=>{
+    if(!skin||top-bottom<.001||r-l<.001)return;
+    const q=[[l,bottom],[r,bottom],[r,top],[l,top]];
+    b.face(skin.material,skin.color,q.map(([x,y])=>[x,y,base]),null,q.map(([x,y])=>field(x,y)));
+  };
   for(let i=0;i<rows;i++){
-    const yy=start+i*dy;
+    const yy=start+i*dy,cy=yy+dy*.504;
     if(style===1||i%2===0){
       b.box('stone',stone,0,yy+.045,base+.058,w+.056,.148,.142,61);
       b.pane('flat',0x746e60,0,yy-.039,base+.018,w,.069);
     }
+    const low=cy-windowH*.5-opening,high=cy+windowH*.5+opening;
+    makeWall(-w*.5,w*.5,i===0?skin?.foot:yy,low);
+    makeWall(-w*.5,w*.5,high,i===rows-1?skin?.cap:yy+dy);
+    let at=-w*.5;
     for(let k=0;k<columns;k++){
       const xx=-w*.5+(k+.5)*bay;
+      const left=xx-windowW*.5-opening,right=xx+windowW*.5+opening;
       if(r()<.084){
-        b.pane('stone',tint(stone,.91),xx,yy+dy*.501,base+.017,windowW,windowH);
+        // A later brick-up preserves the opening's original stone ledge.
+        makeWall(at,right,low,high);
+        b.pane('stone',tint(stone,.91),xx,cy-.003,base+.017,windowW,windowH);
         drip(b,r,xx,yy+dy*.74,base+.022,windowW*.41,windowH*.9);
-      }else lostWindow(b,r,xx,yy+dy*.504,base+.015,windowW,windowH,style,r()<broken);
+      }else {
+        makeWall(at,left,low,high);
+        lostWindow(b,r,xx,cy,base+.015,windowW,windowH,style,r()<broken,skin?.depth);
+      }
+      at=right;
     }
+    makeWall(at,w*.5,low,high);
   }
   if(style===1){
     for(let i=0;i<=columns;i++){
@@ -234,11 +365,17 @@ function mainEast(b,r){
   // The serviced side of Willow House, a half-collapsed stone hotel above a
   // dark row of garages. The damaged corner is cut out of the mass entirely.
   b.box('render',0xbcb9ac,20,2.13,7.92,24,4.36,13.87,31);
-  b.box('render',0xe1dfd1,20.45,10.38,4.75,22.58,12.25,7.5,31);
-  b.box('render',0xd6d5ca,14.53,10.435,9.957,10.744,12.36,2.929,31);
+  // Remove just the street-facing faces of the two solid masses. The new
+  // cut shells retain the same exterior envelope, but windows have depth.
+  b.box('render',0xe1dfd1,20.45,10.38,4.75,22.58,12.25,7.5,23);
+  b.box('render',0xd6d5ca,14.53,10.435,9.957,10.744,12.36,2.929,22);
   b.box('render',0xb9ac98,28.37,7.28,10.69,6.51,6.24,4.38,31);
-  b.at(14.55,0,11.44,0,()=>facade(b,r,10.72,16.56,{start:4.34,rows:4,columns:4,style:1,broken:.43,ivy:4}));
-  b.at(9.14,0,6.22,-PI*.5,()=>facade(b,r,10.44,16.58,{start:4.34,rows:4,columns:4,style:1,ivy:3}));
+  const skin={material:'render',depth:.282,foot:4.249,cap:16.618,seed:3.331,color:0xdfdbcb};
+  b.at(14.53,0,11.4215,0,()=>facade(b,r,10.744,16.56,
+    {start:4.34,rows:4,columns:4,style:1,broken:.43,ivy:4,
+      skin:{...skin,foot:4.251,cap:16.621,seed:6.155,color:0xd9d3c4}}));
+  b.at(9.158,0,6.211,-PI*.5,()=>facade(b,r,10.422,16.58,
+    {start:4.34,rows:4,columns:4,style:1,ivy:3,skin}));
   b.at(20.37,0,.984,PI,()=>{
     facade(b,r,22.48,16.51,{start:4.38,rows:4,columns:8,style:1,ivy:3});
     shop(b,r,-7.12,5.1,3.21,9);
@@ -684,17 +821,17 @@ function tannery(b,r){
   for(let i=0;i<=n;i++){
     const z=-4-6.58*i/n;
     const damp=.578+wash(-.204,.194)+.069*Math.cos(i*1.954);
-    // Reflected warmth from the paving wraps the letters where the shadows
-    // of two shutter bays meet. Leave the cold tide marks at their feet.
+    // One broad, faint return from wet paving reaches the middle lime
+    // courses. Keep the low capillary band rusty and mulchy, distinct
+    // from the dappled cast shadows higher up.
     const wrap=y=>{
-      const distance=Math.abs(z+7.895);
-      const wash=Math.exp(-((distance-1.071)**2)/.403);
-      const upper=clamp(1-Math.abs((y-2.03)/1.289)**1.793);
-      return .925+upper*(.126+.351*wash);
+      const along=Math.exp(-((z+7.83)**2)/4.92);
+      const above=clamp(1-Math.abs((y-2.44)/1.84)**1.541);
+      return .965+above*(.069+.20*along);
     };
-    course.push([[-.042,0x645747],[.144,0x877762],[damp,0xb6aea7],
-      [damp+.324,0xd4d8da],[1.274,0xd4d8db],[1.76,0xd7dce5],[2.329,0xdce1e8],
-      [2.77,0xdee2ea],[3.491,0xdee2ea],[5.024,0xdbdee1],[5.888,0xbfb9ad]]
+    course.push([[-.042,0x645343],[.144,0x917953],[damp,0xb6a78e],
+      [damp+.324,0xd7c8af],[1.274,0xe2d3bb],[1.76,0xe5d6c1],[2.329,0xe9ddc6],
+      [2.77,0xe8ddc8],[3.491,0xe7ddc9],[5.024,0xe0d5c1],[5.888,0xbfb5a1]]
       .map(([y,c])=>[[-16,y,z],c,wrap(y)]));
   }
   for(let i=0;i<n;i++)for(let j=0;j<course[i].length-1;j++){
@@ -706,11 +843,18 @@ function tannery(b,r){
     b.box('stone',0xb1a081,0,5.16,.038,6.593,.246,.186,61);
     b.box('stone',0x988768,0,5.412,.04,6.677,.125,.237,61);
     b.box('stone',0xccb894,0,5.796,.073,6.707,.239,.36,61);
-    b.pane('ghost',0xdce9ff,.636,1.927,.008,2.806,1.684,tile(0),1.49);
+    b.pane('ghost',0xf3eee1,.636,1.927,.008,2.806,1.684,tile(0),1.55);
     b.pane('stain',0x918b73,-.235,.488,.003,5.519,.886,tile(6).reverse());
     b.pane('stain',0x81785b,1.803,.463,.004,.954,.826,tile(13).reverse());
     b.pane('stain',0x90885d,-.374,.353,.001,1.771,.657,tile(14));
     downpipe(b,-2.945,5.81,.163,.076);
+    // The old pipe and plate shadows guide the eye down to the mildewed
+    // plinth. The hand-painted words keep their clear central patch.
+    wallAnchor(b,-2.942,.724,.129,true);
+    wallAnchor(b,-2.940,3.349,.131);
+    wallAnchor(b,-2.944,4.52,.128);
+    drip(b,rng(671162),-2.899,5.16,.007,.589,4.928);
+    drip(b,rng(619716),2.431,5.157,.009,.418,3.216,true);
     for(const [xx,width,h] of [[3.039,.693,5.115],[3.278,.526,3.623]]){
       b.ivy(xx,5.926,.178,width,h,0,1,.883);
       b.grass(xx,0,.401,.79,.816,.777,1.14);
@@ -734,6 +878,12 @@ function tannery(b,r){
   b.at(-21.028,0,-14.798,PI*.5,()=>{
     facade(b,r,8.191,13.37,{start:3.66,rows:3,columns:3,style:1,ivy:2,broken:.22});
     rollDoor(b,r,0,3.33,3.26,.051,false);
+    // A diagonal crack and its tie-stones are visible above the service gate;
+    // relief is only a finger deep, not loose geometry in the walkway.
+    quoinStack(b,rng(601718),-4.080,3.49,13.04,.024,1,.436);
+    for(const [x,y,bend] of [[-2.381,6.99,.23],[2.114,7.208,-.093],[-2.417,3.925,-.122]]){
+      b.at(x,y,.10,0,()=>wallAnchor(b,0,0,0),0,bend);
+    }
   });
   b.at(-21.979,0,-25.543,PI*.5,()=>{
     facade(b,r,12.99,20.614,{start:3.54,rows:5,columns:4,style:1,broken:.27,ivy:3});
@@ -778,7 +928,11 @@ function apartmentBay(b,r){
           if(j===0&&i!==1)b.box('stone',0xf0dbb3,xx,yy+3.031,.076,bay*.805,.115,.249);
         }
       }
-      b.box('stone',0xe8cda4,-w*.5,h*.504,.019,.113,h*.979,.154,13);
+      if(i!==1){
+        const edgeRng=rng(881319+i*18451);
+        quoinStack(b,edgeRng,-w*.5+.009,.284,h-.225,.025,1,.435);
+        if(i===2)quoinStack(b,edgeRng,w*.5-.015,.284,h-.225,.025,-1,.422);
+      }else b.box('stone',0xe8cda4,-w*.5,h*.504,.019,.113,h*.979,.154,13);
       crown(b,w,h,.015);
       if(i===2)b.ivy(1.412,h+.337,.277,1.633,3.682,0,1,.86);
     });

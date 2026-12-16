@@ -34,8 +34,13 @@ export function createShutter(ctx,controls,show,expose=capturePhoto) {
       // the next exposure if the player immediately dismisses the modal.
       setBusy(false);
       await show(shot,page);
-    }catch{
-      if(token===revision&&ctx.mode==='photo')ctx.notify('Не удалось подготовить снимок. Попробуйте ещё раз.');
+    }catch(error){
+      if(token===revision&&ctx.mode==='photo'){
+        // Keep the readable in-game error while retaining enough evidence
+        // to distinguish renderer, codec and storage failures in QA.
+        console.warn('Quiet District photo:',error?.name,error?.message);
+        ctx.notify('Не удалось подготовить снимок. Попробуйте ещё раз.');
+      }
     }finally{
       if(token===revision&&busy)setBusy(false);
     }

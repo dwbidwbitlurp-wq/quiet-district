@@ -66,7 +66,14 @@ export function woodPainter(T,parent,view,texture){
   const material=new T.MeshLambertMaterial({
     map:texture||null,vertexColors:true,side:T.DoubleSide
   });
-  const pts=[],nrm=[],uv=[],rgb=[],idx=[];
+  if(view&&texture){
+    // Reuse the original bark relief baked into albedo; no second image
+    // request or mobile texture allocation. Small colour gradients become
+    // visible on curved trunks at player height, not noisy at a distance.
+    material.bumpMap=texture;
+    material.bumpScale=.046;
+  }
+  const pts=[],nrm=[],uv=[],rgb=[],indicesByDetail=[[],[],[]],levels=[];
   const bins=view?new Map():null;
   const tmp=new T.Vector3(), tangent=new T.Vector3(), right=new T.Vector3();
   const up=new T.Vector3(), radial=new T.Vector3();
@@ -76,7 +83,7 @@ export function woodPainter(T,parent,view,texture){
     const base=pts.length/3, ring=segments+1;
     let length=0;
     const p0=path[0];
-    const indices=view?indexBin(bins,p0[0],p0[2],level):idx;
+    const indices=view?indexBin(bins,p0[0],p0[2],level):indicesByDetail[level];
     const phase=(p0[0]*2.05+p0[2]*1.3+p0[1]*.83)%TAU;
     // Exactly one turn prevents a seam. The vertical scale follows the
     // trunk circumference; offsetting the origin avoids repeated knots.
@@ -92,13 +99,20 @@ export function woodPainter(T,parent,view,texture){
         length+=Math.hypot(p[0]-prev[0],p[1]-prev[1],p[2]-prev[2]);
       }
       up.crossVectors(tangent,right).normalize();
+      const incline=clamp((next[3]-prev[3])/Math.max(.011,
+        Math.hypot(next[0]-prev[0],next[1]-prev[1],next[2]-prev[2])),-1.27,1.27);
+      const nScale=1/Math.hypot(1,incline);
       for(let j=0;j<=segments;j++){
         const th=TAU*j/segments;
         radial.copy(right).multiplyScalar(Math.cos(th)).addScaledVector(up,Math.sin(th));
         const grain=Math.cos(th*4+phase+n*.16)*.57+Math.sin(th*7-phase)*.43;
         const rr=p[3]*(1+grain*rough);
         pts.push(p[0]+radial.x*rr,p[1]+radial.y*rr,p[2]+radial.z*rr);
-        nrm.push(radial.x,radial.y,radial.z);
+        const ridge=.21*rough*Math.sin(th*4+phase+n*.16);
+        const rx=radial.x-incline*tangent.x+ridge*right.x,
+          ry=radial.y-incline*tangent.y+ridge*right.y,
+          rz=radial.z-incline*tangent.z+ridge*right.z;
+        nrm.push(rx*nScale,ry*nScale,rz*nScale);
         const lum=brightness*(1+.14*grain)*mix(.65,1,clamp(n*.56));
         const damp=clamp(1.05-p[1])*clamp(.58+.42*grain-.26*radial.z);
         if(texture)rgb.push(lum*(1-.28*damp),lum*(1+.14*damp),lum*(.95-.34*damp));
@@ -118,7 +132,19 @@ export function woodPainter(T,parent,view,texture){
     geometry.setAttribute('normal',new T.Float32BufferAttribute(nrm,3));
     geometry.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
     geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-    if(!view)geometry.setIndex(idx);
+    if(!view){
+      // The Canvas backend has its own spatial bins, but can still avoid
+      // rasterising the small rootlets and ivy twigs on lower profiles.
+      // Keep tier boundaries as complete branches so changing a preset
+      // never rebuilds geometry or changes the ecology or colliders.
+      const Index=pts.length/3>=65535?Uint32Array:Uint16Array;
+      const all=new Index(indicesByDetail.reduce((n,part)=>n+part.length,0));
+      let offset=0;
+      for(const part of indicesByDetail){
+        all.set(part,offset);offset+=part.length;levels.push(offset);part.length=0;
+      }
+      geometry.setIndex(new T.BufferAttribute(all,1));
+    }
     geometry.computeBoundingSphere();
     const mesh=new T.Mesh(geometry,material);
     mesh.name='Стволы и ветви';
@@ -127,12 +153,15 @@ export function woodPainter(T,parent,view,texture){
     mesh.raycast=()=>{};
     if(view)view.bind(mesh,bins,'wood');
     parent.add(mesh);
-    pts.length=nrm.length=rgb.length=uv.length=idx.length=0;
+    pts.length=nrm.length=rgb.length=uv.length=0;
+  }
+  function setQuality(q){
+    if(geometry&&!view)geometry.setDrawRange(0,levels[q==='high'?2:q==='medium'?1:0]);
   }
   function dispose() {
     geometry?.dispose();
     texture?.dispose();
     material.dispose();
   }
-  return {branch,finish,dispose,get triangles(){return geometry?geometry.index.count/3:0;}};
+  return {branch,finish,setQuality,dispose,get triangles(){return geometry?geometry.index.count/3:0;}};
 }

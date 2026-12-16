@@ -78,7 +78,7 @@ function highGlass(b){
   };
   mat.customProgramCacheKey=()=>'high-glass';
 }
-function cladding(b,r,w,h,kind,sun,roof){
+function cladding(b,r,w,h,kind,sun,roof,az=0){
   const tileUV=tile(kind,2,2,.0014);
   const a=tileUV[0][0],v=tileUV[0][1],du=tileUV[1][0]-a,dv=tileUV[3][1]-v;
   const cols=Math.max(1,Math.ceil(w/16.8)),rows=Math.max(1,Math.ceil(h/29));
@@ -89,8 +89,13 @@ function cladding(b,r,w,h,kind,sun,roof){
     const hi=(j+1)/rows,lo=j/rows;
     const px=-w*.5+(w/cols)*(i+.5);
     const light=lerpColor(ground,crown,hi),dark=lerpColor(ground,crown,lo);
-    const uv=uvRect(a,v,a+du,v+dv);
-    b.pane('distant',[dark,dark,light,light],px,h*(hi+lo)*.5,0,w/cols,h/rows,uv);
+    // Break the cloned glazing rhythm at building scale. The opposite
+    // elevations see a different patch of sky and different damaged bays.
+    const u0=a+du*(.025+az*.021+i*.039),v0=v+dv*(.037+j*.059);
+    const uv=uvRect(u0,v0,u0+du*.82,v0+dv*.83);
+    const delta=Math.sin(az*2.35+i*2.41+h*.74)*.045;
+    b.pane('distant',[tint(dark,1-delta),tint(dark,1+delta),tint(light,1+delta),tint(light,1-delta)],
+      px,h*(hi+lo)*.5,0,w/cols,h/rows,uv);
   }
   if(kind===3||kind===0){
     const count=Math.floor(w/3.8);
@@ -110,10 +115,10 @@ function cladding(b,r,w,h,kind,sun,roof){
 }
 function tower(b,r,[x,z,w,d,h,kind,yaw,roof,shade=1]) {
   b.at(x,-.211,z,yaw,()=>{
-    b.at(0,0,d*.5,0,()=>cladding(b,r,w,h,kind,.95*shade,roof));
-    b.at(0,0,-d*.5,PI,()=>cladding(b,r,w,h,kind,1.14*shade,roof));
-    b.at(w*.5,0,0,PI*.5,()=>cladding(b,r,d,h,kind,1.13*shade,roof));
-    b.at(-w*.5,0,0,-PI*.5,()=>cladding(b,r,d,h,kind,.79*shade,roof));
+    b.at(0,0,d*.5,0,()=>cladding(b,r,w,h,kind,.95*shade,roof,0));
+    b.at(0,0,-d*.5,PI,()=>cladding(b,r,w,h,kind,1.14*shade,roof,2));
+    b.at(w*.5,0,0,PI*.5,()=>cladding(b,r,d,h,kind,1.13*shade,roof,1));
+    b.at(-w*.5,0,0,-PI*.5,()=>cladding(b,r,d,h,kind,.79*shade,roof,3));
     b.floor('stone',caps[kind],0,h,0,w,d);
     let extra=0;
     if(roof===1) {
@@ -133,6 +138,34 @@ function tower(b,r,[x,z,w,d,h,kind,yaw,roof,shade=1]) {
     for(let k=0;k<n;k++){
       const v=r(.78,1.71);
       b.box('stone',tint(caps[kind],r(.70,1.27)),r(-.236,.25)*w,h+extra+.39*v,r(-.22,.19)*d,v,v*.78,v*.91,31);
+    }
+  });
+}
+
+// Seen beyond the park, this narrower, ribbed tower plays against the low
+// mid-century blocks. Its back wing steps down instead of blocking the ridge.
+// The recesses are folded planes in the existing skyline batches.
+function steppedTower(b){
+  b.at(-28.5,-.4,-124.7,.105,()=>{
+    const glass=uvRect(.513,.019,.741,.438);
+    for(const [x,z,w,d,h] of [[-2.9,0,5.98,9.4,41.25],[2.43,-.11,4.76,8.35,36.73],[6.68,-1.23,3.8,6.42,32.24]]){
+      for(const [px,pz,yaw,span,shade] of [[0,d/2,0,w,1.04],[0,-d/2,PI,w,.86],[-w/2,0,-PI/2,d,.91],[w/2,0,PI/2,d,.79]]){
+        b.at(x+px,0,z+pz,yaw,()=>{
+          const low=tint(0x667277,shade),high=tint(0xc0ccd6,shade);
+          b.pane('distant',[low,low,high,high],0,h*.5,0,span,h,glass);
+          const n=Math.max(2,Math.round(span/1.53));
+          for(let j=0;j<=n;j++){
+            const u=span*(j/n-.5);
+            const rib=tint(0xa8afb0,shade);
+            if(j===0||j===n)b.box('flat',rib,u,h*.507,.13,.115,h*1.014,.23,29);
+            else b.pane('flat',rib,u,h*.5,.055,.12,h);
+          }
+          for(const y of [h-2.78,h-5.8])b.pane('flat',tint(0x5c6973,shade),0,y,.031,span,.17);
+          b.box('stone',tint(0xc9cbc5,shade),0,h+.016,.041,span+.18,.135,.285,49);
+        });
+      }
+      b.floor('stone',0x83908f,x,h,z,w,d);
+      b.box('stone',0x8a959a,x,h+.63,z,w*.51,1.23,d*.52,31);
     }
   });
 }
@@ -363,6 +396,7 @@ export function skyline(b) {
     upperCity(b);
     gothic(b,r,12.764,-81.961);
   });
+  b.section('far-civic-layer',()=>steppedTower(b));
   b.section('east-blocks',()=>{for(const q of eastBlocks)tower(b,r,q)});
   b.section('west-blocks',()=>{for(const q of westBlocks)tower(b,r,q)});
   b.section('south-blocks',()=>{for(const q of southBlocks)tower(b,r,q)});

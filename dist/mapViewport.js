@@ -24,9 +24,28 @@ export function atlasDrag(frame,dx,dy){
   return {x:c.x-dx/frame.scale,z:c.z-dy/frame.scale};
 }
 
+/** Fit both ends and all route bends, with space for the map controls. */
+export function atlasRouteFrame(width,height,route,clearance=58) {
+  const fallback=atlasFrame(width,height);
+  if(!(width>0&&height>0)||!route?.length)return fallback;
+  const points=route.filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.z));
+  if(!points.length)return fallback;
+  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+  for(const {x,z} of points){
+    left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,z);bottom=Math.max(bottom,z);
+  }
+  const header=Math.max(0,Math.min(height*.35,clearance));
+  const padding=Math.min(23,width*.12,height*.12);
+  const scale=Math.min(10.5,(width-2*padding)/Math.max(4,right-left),
+    (height-header-2*padding)/Math.max(4,bottom-top));
+  if(!(scale>0))return fallback;
+  const w=width/scale,h=height/scale;
+  return {box:[(left+right-w)/2,(top+bottom-h-header/scale)/2,w,h],scale};
+}
+
 /** Drag only in detail mode. Otherwise preserve portrait journal scrolling. */
-export function createViewport({plan,zoom,locate,position}){
-  let anchor=null,frame=null,drag=null,swallowClick=false;
+export function createViewport({plan,zoom,locate,position,onScale}){
+  let anchor=null,route=null,frame=null,drag=null,swallowClick=false;
   const observer=typeof ResizeObserver==='function'?new ResizeObserver(resize):null;
   const setLabel=(button,label)=>{
     button.setAttribute('aria-label',label);
@@ -34,29 +53,35 @@ export function createViewport({plan,zoom,locate,position}){
   };
   function render(){
     const b=plan.getBoundingClientRect();
-    if(anchor&&(!b.width||!b.height))return;
-    const inset=anchor?Math.max(58,zoom.getBoundingClientRect().bottom-b.top+6):0;
-    frame=atlasFrame(b.width,b.height,anchor,inset);
+    if((anchor||route)&&(!b.width||!b.height))return;
+    const inset=anchor||route?Math.max(58,zoom.getBoundingClientRect().bottom-b.top+6):0;
+    frame=route?atlasRouteFrame(b.width,b.height,route,inset):atlasFrame(b.width,b.height,anchor,inset);
     if(anchor)anchor=mid(frame.box);
     const value=frame.box.map(v=>+v.toFixed(5)).join(' ');
     if(plan.getAttribute('viewBox')!==value)plan.setAttribute('viewBox',value);
+    onScale?.(frame.scale);
   }
   function resize(){
-    if(!anchor)return;
     cancelDrag();render();
   }
   function setFocus(next){
-    const wasZoomed=!!anchor;
-    anchor=next;
-    if(!!anchor!==wasZoomed){
-      plan.classList.toggle('qd-detail',!!anchor);
-      zoom.classList.toggle('qd-zoomed',!!anchor);
-      locate.hidden=!anchor;
-      setLabel(zoom,anchor?'Показать весь район':'Увеличить карту');
-    }
+    anchor=next;route=null;
+    plan.classList.toggle('qd-detail',!!anchor);
+    zoom.classList.toggle('qd-zoomed',!!anchor);
+    locate.hidden=!anchor;
+    setLabel(zoom,anchor?'Показать весь район':'Увеличить карту');
     render();
   }
-  function toggle(){cancelDrag();setFocus(anchor?null:position());}
+  function showRoute(points){
+    if(!points?.length){setFocus(null);return;}
+    cancelDrag();anchor=null;route=points;
+    plan.classList.toggle('qd-detail',false);
+    zoom.classList.toggle('qd-zoomed',true);
+    locate.hidden=false;
+    setLabel(zoom,'Показать весь район');
+    render();
+  }
+  function toggle(){cancelDrag();setFocus(anchor||route?null:position());}
   function center(){cancelDrag();setFocus(position());}
   function onKey(e){
     if(!anchor)return;
@@ -102,7 +127,7 @@ export function createViewport({plan,zoom,locate,position}){
   }
   function reset(){
     cancelDrag();swallowClick=false;
-    if(anchor)setFocus(null);
+    if(anchor||route)setFocus(null);
   }
   setLabel(zoom,'Увеличить карту');
   setLabel(locate,'Показать, где я');
@@ -118,6 +143,9 @@ export function createViewport({plan,zoom,locate,position}){
   else window.addEventListener('resize',resize);
   return {
     reset,
+    showRoute,
+    refresh:render,
+    get routeShown(){return !!route;},
     focus(item){if(anchor&&item){cancelDrag();setFocus({x:item.x,z:item.z});}},
     // The local controls and their listeners leave the DOM with the dialog.
     destroy(){reset();observer?.disconnect();if(!observer)window.removeEventListener('resize',resize);}

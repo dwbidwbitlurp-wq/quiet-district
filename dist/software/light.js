@@ -5,6 +5,8 @@ import {TILE} from './surface.js';
 import {floorGain} from './floor.js';
 import {illuminateAir} from './beams.js';
 import {localAir,roomAt,smooth} from '../atmosphere/math.js';
+import {canopyShelter,VAPOR_DISPLAY} from '../atmosphere/volume.js';
+import {prepareSoftwareVolume,sampleSoftwareVolume} from '../atmosphere/softwareVolume.js';
 
 const clamp=x=>x<0?0:x>1?1:x;
 const pack=(r,g,b)=>0xff000000|((b<0?0:b>255?255:b)<<16)|((g<0?0:g>255?255:g)<<8)|(r<0?0:r>255?255:r);
@@ -197,19 +199,19 @@ function exposureCurve(f,area,x,z,scale){
     const y=i/255;
     const bell=4*y*(1-y);
     const mid=bell*smooth(.068,.4,y)*(1-smooth(.56,.94,y));
-    const delta=y-(.256-.013*area.alley);
-    const rise=street*y*Math.max(0,1-y/.925)*delta/Math.sqrt(delta*delta+.0069);
+    const delta=y-(.259-.011*area.alley);
+    const rise=1.018*street*y*Math.max(0,1-y/.938)*delta/Math.sqrt(delta*delta+.0079);
     const base=rise>0?rise*.85:0;
     const sun=base+park*.072*mid+grove*.025*mid;
     const shade=(rise-base)/Math.max(.001,y)
       -.46*park*(1-smooth(.201,.416,y))
       -.909*grove*(1-smooth(.158,.550,y))
-      -inner*((.46+.21*area.chapel)*(1-smooth(.10,.38,y))+.044);
+      -inner*((.52+.22*area.chapel)*(1-smooth(.10,.39,y))+.044);
     const gray=.055*street+.054*park+.028*inner+.018*grove;
     const lift=sun+gray*y-bell*.022*area.alley;
     const k=i*4;
     // The north light bounces off the floorboards and plaster.
-    const timber=area.hall*y*(1-smooth(.68,.95,y));
+    const timber=area.hall*y*(1-smooth(.55,.92,y));
     const copper=area.chapel*bell*(1-.96*y);
     // Keep the display-referred highlight roll-off of luminous panes
     // and sky even on the 8-bit path. Exposure stays live on dark detail.
@@ -219,9 +221,9 @@ function exposureCurve(f,area,x,z,scale){
       : .864*knee*knee*(3-2*knee);
     const gain=1/(1+(scale-1)*response);
     tone[k]=Math.max(.05,1+shade-gray-.085*area.hall*(1-smooth(.08,.38,y)))*gain;
-    tone[k+1]=255*gain*(lift+bell*(.031*area.alley-.009*park)+.055*timber+.074*copper);
-    tone[k+2]=255*gain*(lift+bell*.006*area.alley-.032*timber-.009*copper);
-    tone[k+3]=255*gain*(lift+bell*(.013*street-.02*area.alley+.029*park-.019*grove)-.082*timber-.049*copper);
+    tone[k+1]=255*gain*(lift+bell*(.019*area.alley-.009*park)+.044*timber+.074*copper);
+    tone[k+2]=255*gain*(lift+bell*.006*area.alley-.025*timber-.009*copper);
+    tone[k+3]=255*gain*(lift+bell*(.011*street-.003*area.alley+.023*park-.015*grove)-.056*timber-.049*copper);
   }
   return tone;
 }
@@ -244,16 +246,18 @@ export function finishLight(f,ctx,exposure) {
     roomAt(x0,z0,5.25,9.3,-15.4,-8.6,1.84)*smooth(.26,.88,-inv[8]));
   const scale=Math.max(.5,Math.min(1.7,(exposure/1.15)**.86));
   const tone=ctx.settings?.lens?exposureCurve(f,regions,x0,z0,scale):null;
-  const density=(fog?.density||.016)*(1.08+regions.grove*(tone?.46:.12)+regions.hall*.85+(tone?f.day*.246:0));
-  const denseOutside=regions.hall*.55;
+  const density=(fog?.density||.016)*(1.062+regions.grove*(tone?.31:.12)+regions.hall*.64+(tone?f.day*.241:0));
+  const denseOutside=regions.hall*.47;
+  const optical=fog?prepareSoftwareVolume(f):null;
+  const [vR,vG,vB]=VAPOR_DISPLAY;
   if(!f.fogLut||Math.abs(f.fogDensity-density)>.00013) {
     f.fogDensity=density;f.fogLut=lightLut(density);
   }
   const fogLut=f.fogLut;
   const mist=ctx.air?.mist||0;
-  const fogR=fog?Math.sqrt(fog.color.r)*219+25+mist*8.9:221;
-  const fogG=fog?Math.sqrt(fog.color.g)*219+25+mist*9.6:221;
-  const fogB=fog?Math.sqrt(fog.color.b)*219+28+mist*3.4:224;
+  const fogR=fog?Math.sqrt(fog.color.r)*221+24+mist*5.1:221;
+  const fogG=fog?Math.sqrt(fog.color.g)*221+24+mist*5.3:221;
+  const fogB=fog?Math.sqrt(fog.color.b)*221+25+mist*3.4:224;
   // The clearing fills with a bank of pale air. Fold the low sky into
   // the same exposed, colour-graded mist as the most distant rooftops;
   // otherwise the boundary survives as a flat rectangle behind the leaves.
@@ -264,9 +268,7 @@ export function finishLight(f,ctx,exposure) {
   }
   // The sky already has its display white point, like the depth-1
   // background in the HDR lens. Changing aperture should not turn it gray.
-  const skyScale=tone?1:scale*(1+.14*regions.hall);
-  const gold=tone?regions.hall:0;
-  const skyR=1+.033*gold,skyG=1-.009*gold,skyB=1-.099*gold;
+  const skyScale=tone?1:scale;
   const paneGain=1.09-.13*regions.hall-(tone?.139*regions.chapel:0);
   const shine=quality>0&&shadows, lampStrength=lampon?1:0;
   const room=x0>5.8&&x0<30.2&&z0>-20.2&&z0<-3.8?2:
@@ -286,6 +288,7 @@ export function finishLight(f,ctx,exposure) {
   for(let y=0;y<h;y++) {
     const off=(f.hh-y-.5)/f.fy;
     let rx=startX+inv[4]*off,ry=startY+inv[5]*off,rz=startZ+inv[6]*off;
+    const vaporRow=optical?.indexesY[y],vaporWeight=optical?.ratiosY[y];
     for(let x=0;x<w;x++,k++,rx+=ax,ry+=ay,rz+=az) {
       const q=depth[k];
       if(q===0) {
@@ -295,8 +298,6 @@ export function finishLight(f,ctx,exposure) {
           const haze=mist*.58*(1-ease((height-.22)/.61));
           const gain=(1-haze)*skyScale,light=haze*scale;
           pixels[k]=pack((col&255)*gain+mR*light,(col>>>8&255)*gain+mG*light,(col>>>16&255)*gain+mB*light);
-        }else if(gold>0){
-          pixels[k]=pack((col&255)*skyR,((col>>>8)&255)*skyG,((col>>>16)&255)*skyB);
         }else if(skyScale===1)pixels[k]=col;
         else pixels[k]=pack((col&255)*skyScale,((col>>>8)&255)*skyScale,((col>>>16)&255)*skyScale);
         continue;
@@ -355,7 +356,10 @@ export function finishLight(f,ctx,exposure) {
           r=shimmer(r,gain*.907);g=shimmer(g,gain*.796);b=shimmer(b,gain*.558);
         }
       }
-      let air=fogLut[Math.min(2047,(d*Math.sqrt(radial)*8)|0)];
+      const shelter=(Z<-34&&Z> -43.9&&(kind===TILE.foliage||kind===TILE.solid))?canopyShelter(X,Y,Z):0;
+      if(shelter){r*=1-.433*shelter;g*=1-.386*shelter;b*=1-.328*shelter;}
+      const distance=d*Math.sqrt(radial);
+      let air=fogLut[Math.min(2047,(distance*8)|0)];
       if(denseOutside>0&&Z>=-29.5&&(kind===TILE.room||kind===TILE.floor||kind===TILE.foliage)){
         air*=1-1.27*denseOutside;
         g*=1-.082*denseOutside;b*=1-.124*denseOutside;
@@ -368,6 +372,16 @@ export function finishLight(f,ctx,exposure) {
       }
       if(mist&&air>.8)air+=mist*.006*ease((air-.8)/.184);
       r+=(fogR-r)*air;g+=(fogG-g)*air;b+=(fogB-b)*air;
+      // The moist layer is in world space, just as in the HDR lens. Air
+      // already nearly opaque does not need another per-pixel integration.
+      if(optical&&d>3&&air<.982&&kind!==TILE.room&&kind!==TILE.window&&kind!==TILE.floor){
+        const vapor=sampleSoftwareVolume(optical,x,y,d,vaporRow,vaporWeight)*(1-ease((air-.891)/.091));
+        if(vapor>0){r+=(vR-r)*vapor;g+=(vG-g)*vapor;b+=(vB-b)*vapor;}
+      }
+      if(mist&&d<3.8&&kind===TILE.foliage){
+        const low=1-.302*mist*(1-ease((d-1.04)/2.76));
+        r*=low;g*=low;b*=low;
+      }
       const lift=kind===TILE.window?paneGain:1;
       if(!tone){
         pixels[k]=pack(r*scale*lift,g*scale*lift,b*scale*lift);
@@ -393,8 +407,10 @@ function bloom(f,chapel,sun) {
   if(!f.glow || f.glow.length!==size) {
     f.glow=new Float32Array(size);f.blur=new Float32Array(size);
   }
-  const glow=f.glow,blur=f.blur;
+  if(!chapel&&f.coolGlow?.length!==size)f.coolGlow=new Float32Array(size);
+  const glow=f.glow,blur=f.blur,cool=chapel?null:f.coolGlow;
   glow.fill(0);
+  cool?.fill(0);
   for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2) {
     const i=y*w+x,p=pixels[i],brightness=(((p&255)+((p>>>8)&255))*.5-151);
     if(brightness<=0)continue;
@@ -413,17 +429,23 @@ function bloom(f,chapel,sun) {
         blur[Math.max(0,y-3)*cols+x]+blur[Math.min(rows-1,y+3)*cols+x])*.2;
     }
   }
-  if(sun>0)illuminateAir(f,chapel,glow,cols,rows,sun);
+  if(sun>0)illuminateAir(f,chapel,glow,cols,rows,sun,cool);
   for(let y=0;y<h;y++) {
     const ry=Math.max(0,(y-3.5)*.125),iy=ry|0,ty=ry-iy,dy=Math.min(rows-1,iy+1)*cols;
     for(let x=0;x<w;x++){
       const rx=Math.max(0,(x-3.5)*.125),ix=rx|0,tx=rx-ix,dx=Math.min(cols-1,ix+1);
       const a=iy*cols,i=y*w+x,p=pixels[i];
-      const b=((glow[a+ix]*(1-tx)+glow[a+dx]*tx)*(1-ty)+(glow[dy+ix]*(1-tx)+glow[dy+dx]*tx)*ty);
+      const wx=1-tx,wy=1-ty;
+      const warm=(glow[a+ix]*wx+glow[a+dx]*tx)*wy+(glow[dy+ix]*wx+glow[dy+dx]*tx)*ty;
+      const cold=cool?((cool[a+ix]*wx+cool[a+dx]*tx)*wy+(cool[dy+ix]*wx+cool[dy+dx]*tx)*ty):0;
+      const b=warm+cold;
       if(b>.5){
         const air=veil[Math.min(768,Math.round((chapel?2.36:role[i]===TILE.foliage?.72:1.45)*b))];
         const r=p&255,g=p>>>8&255,blue=p>>>16&255;
-        pixels[i]=pack(r+(255-r)*air*(chapel?.99:.923),g+(255-g)*air*(chapel?.64:.843),blue+(255-blue)*air*(chapel?.333:.736));
+        const tint=chapel?0:cold/b;
+        pixels[i]=pack(r+(255-r)*air*(chapel?.99:.959-.054*tint),
+          g+(255-g)*air*(chapel?.64:.826+.139*tint),
+          blue+(255-blue)*air*(chapel?.333:.671+.226*tint));
       }
     }
   }

@@ -1,6 +1,19 @@
 import {random, clamp, localAir, smooth} from './math.js';
-import {wetAt} from '../street/terrain.js';
+import {wetAt,pondPoint} from '../street/terrain.js';
 import {pathsAt} from './meadow.js';
+
+const shorePoints=Array.from({length:44},(_,i)=>pondPoint(2*Math.PI*i/44,1,true));
+/** Resolve the murmur onto the real bank, not a stereo point at pond centre. */
+export function shoreSound(x,z){
+  let distance=Infinity,sum=0,sx=0,sz=0;
+  for(const [u,v] of shorePoints){
+    const d=Math.hypot(u-x,v-z);
+    distance=Math.min(distance,d);
+    const w=1/(1+(d*.31)**4);
+    sx+=w*u;sz+=w*v;sum+=w;
+  }
+  return {x:sx/sum,z:sz/sum,level:1-smooth(1.05,12.5,distance)};
+}
 
 // Project a world-space sound onto the camera's right axis. The near-field
 // spread keeps the image centred when a player walks right through a source.
@@ -34,8 +47,9 @@ export function footing(world,x,z,trail) {
 // The graph is gesture-created and scheduling follows the game loop, not a
 // separate timer: muting/pausing the game doesn't leave a hidden audio loop.
 export function makeSound(world) {
-  let ac, master, ambient, foley, outside, room, rustle, breeze, river;
+  let ac, master, ambient, foley, outside, room, rustle, breeze, river, lapping;
   let waterPan,songPan,roost,songEnd=0;
+  let echoes=[];
   let perches=[];
   let noise, softNoise, trail, step = 0, idle = true, started = false;
   let previewUntil=0,previewPending=false;
@@ -105,6 +119,19 @@ export function makeSound(world) {
     n.start(0,rand()*buffer.duration);
     return envelope;
   }
+  function reflections(){
+    // Two short, single-pass room returns. No feedback loop and no long
+    // convolver; the direct footstep stays distinguishable on small speakers.
+    if(!ac.createDelay)return [];
+    return [[.031,-.28,1410],[.059,.24,965]].map(([time,panning,cutoff])=>{
+      const envelope=gain(pan(master,panning),0);
+      const delay=ac.createDelay(.1);
+      delay.delayTime.value=time;
+      delay.connect(toneFilter(envelope,'lowpass',cutoff,.51));
+      foley.connect(delay);
+      return envelope;
+    });
+  }
   function graph(){
     trail=pathsAt(world.parkPaths||[],world.parks?.paths||[]);
     perches=(world.colliders||[]).filter(c=>c.source==='tree')
@@ -124,6 +151,8 @@ export function makeSound(world) {
     waterPan=pan(outside,-.01);
     songPan=pan(outside,.01);
     river=bed(softNoise,waterPan,820,.63,1.3,0,0);
+    lapping=bed(noise,waterPan,1760,.85,.66,0,.13);
+    echoes=reflections();
     bed(softNoise,outside,440,.45,1.02,.024,.52);
     bed(softNoise,room,145,1.97,.41,.026,-.14);
     bed(softNoise,room,289,3.8,.77,.013,.26);
@@ -137,7 +166,8 @@ export function makeSound(world) {
     const old=ac;
     ac=null; started=false;
     previewPending=false;previewUntil=0;
-    master=ambient=foley=outside=room=rustle=breeze=river=null;
+    master=ambient=foley=outside=room=rustle=breeze=river=lapping=null;
+    echoes=[];
     noise=softNoise=trail=null;
     waterPan=songPan=roost=null;songEnd=0;perches=[];
     try {if(old&&old.state!=='closed')old.close()?.catch?.(()=>{});}catch{}
@@ -253,7 +283,8 @@ export function makeSound(world) {
     const p=world.player;
     const {x,z}=p&&Number.isFinite(p.x+p.z)?p:position();
     const surface=footing(world,x,z,trail);
-    const side=step++%2?1:-1;
+    const alternation=step++%2?1:-1;
+    const side=p?.stepSide===1||p?.stepSide===-1?p.stepSide:alternation;
     if((surface==='pool'||surface==='wade')&&world.settings?.motion!==false&&world.street?.ripple){
       const yaw=p?.yaw??0;
       const px=x+.11*side*Math.cos(yaw),pz=z-.11*side*Math.sin(yaw);
@@ -296,6 +327,10 @@ export function makeSound(world) {
     } else {
       breath(foley,at+.005,hard?780:1130,1.1,.089,.092*level,panX);
       breath(foley,at+.024,hard?1730:2990,1.6,.12,.034*level,panX);
+      if(surface==='road'&&rand()<.37){
+        // A squeeze against wet grit, slightly behind the heel impact.
+        breath(foley,at+.032,2810+rand()*890,1.72,.078,.024*level,panX,false,.018);
+      }
       if(surface==='glasshouse'){
         breath(foley,at+.041,4650,2.4,.15,.034*level,-panX);
         if(rand()<.21)ring(foley,at+.072,2210,2185,.18,.005*level,panX,.003);
@@ -365,12 +400,17 @@ export function makeSound(world) {
     const {x,z}=position();
     const a=local||localAir(x,z);
     const indoors=Math.max(a.chapel,a.hall);
-    const nearWater=1-smooth(5.5,16,Math.hypot((x+13)*.75,z+52));
+    const shore=z< -29?shoreSound(x,z):null,nearWater=shore?.level??0;
     mixGain(outside,1-.80*indoors-.15*a.alley,.19);
     mixGain(room,indoors,.23);
-    mixGain(river,nearWater*.032,.25);
+    mixGain(river,nearWater*.035,.25);
+    mixGain(lapping,nearWater*(.006+.0025*Math.sin(now*1.72)+.002*Math.sin(now*2.56)),.19);
+    if(echoes.length){
+      mixGain(echoes[0],volumes[2]*(.15*a.chapel+.085*a.hall),.14);
+      mixGain(echoes[1],volumes[2]*(.086*a.chapel+.033*a.hall),.20);
+    }
     if(!volumes[0]||!volumes[1])return;
-    if(nearWater>.001)waterPan.pan?.setTargetAtTime?.(.79*directionFor(world,-13,-52,5.6),now,.128);
+    if(nearWater>.001)waterPan.pan?.setTargetAtTime?.(.79*directionFor(world,shore.x,shore.z,4.2),now,.128);
     if(roost&&songEnd>now)songPan.pan?.setTargetAtTime?.(.88*directionFor(world,roost.x,roost.z,4),now,.072);
     if(now>nextGust){
       const swell=rand();

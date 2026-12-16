@@ -307,7 +307,9 @@ body{user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:trans
   font-size:.87rem;font-weight:700;line-height:1.2;color:var(--ivory);
 }
 #game #route-direction{width:21px;height:21px;color:var(--gold);flex-shrink:0}
-#route-label{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#route-text{display:grid;min-width:0}
+#route-label,#route-hint{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#route-hint{font-size:.77em;color:#d9ddcf;line-height:1.28}
 #route-distance{white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--gold)}
 #game #route-cancel{min-width:44px;min-height:44px;flex-shrink:0}
 #game #route-cancel svg{width:18px;height:18px}

@@ -64,12 +64,18 @@ export function schoolbag(b) {
         shell([[-.214,.132,.029,.127,0x94562c],[-.178,.177,.055,.139,0xc17a31],
           [-.054,.175,.057,.14,0xe2a63b],[-.016,.158,.053,.141,0xe9aa3e],
           [.009,.145,.05,.139,0x654425],[.018,.133,.035,.133,0xd18931]],18,.489);
-        b.box('flat',rim,.001,-.017,.196,.275,.013,.008);
-        for(let k=-13;k<=13;k++){
-          b.box('flat',thread,k*.0098,-.0125,.201,.004,.003,.003);
+        // Raised nylon zipper follows the distorted cloth. A gap left by
+        // the slider folds into the pocket; the sewn-in repairs aren't just
+        // marks painted over a vertical front plate.
+        const zipper=x=>[x,-.011-.588*x*x+.019*x,.197+.007*(1-(x/.145)**2)];
+        const tape=Array.from({length:9},(_,i)=>zipper((i-4)*.0345));
+        loop(tape,rim,.016,.009);
+        for(let k=-14;k<=14;k++){
+          const [x,y,z]=zipper(k*.0097);
+          b.box('flat',k%3?tint(thread,.72):tint(thread,.94),x,y+(k%2?.0021:-.0021),z+.006,.0054,.0032,.0047,17);
         }
-        b.box('metal',0x91845d,-.097,-.014,.205,.018,.015,.013);
-        b.at(-.097,-.016,.212,0,()=>{
+        b.box('metal',0x91845d,...zipper(-.093).map((v,i)=>v+(i===2?.007:0)),.018,.015,.013);
+        b.at(-.093,-.012,.216,0,()=>{
           for(const d of [-1,1])b.box('metal',0x8c7c53,d*.006,-.022,0,.005,.033,.004);
           b.box('metal',0x948960,0,-.038,0,.018,.009,.006);
           b.box('canvas',0x804d2b,0,-.063,.004,.014,.049,.004);
@@ -95,6 +101,19 @@ export function schoolbag(b) {
             b.pane('flat',0xe2b76d,s*.113,-.155-.008*i,.201,.0019,.004);
             b.pane('flat',0xe2b76d,s*.137,-.155-.008*i,.201,.0019,.004);
           }
+        }
+        // A little hand-sewn repair across the worn corner and loose ends
+        // lifted off the gusset read only up close. Keep the clue's mustard
+        // silhouette clear from the street.
+        for(let j=0;j<7;j++){
+          const y=-.188+j*.0128,x=.139+(j%3)*.008;
+          const d=.007+r(-.002,.003),z=.183+(j%2)*.003;
+          b.face('flat',tint(thread,r(.56,.81)),[[x-d,y-.002,z],[x+d,y+.005,z+.001],
+            [x+d-.002,y+.007,z+.002],[x-d-.001,y,z]]);
+        }
+        for(let j=0;j<5;j++){
+          const x=.146+j*.008,y=-.208+(j%3)*.007,z=.173-j*.004;
+          b.beam('flat',tint(thread,r(.55,.83)),[x,y,z],[x+.009,y-.024,z+.008],.00095,.0011,false);
         }
         // Folded school notebook, a tiny animal drawing and a frayed ribbon.
         b.at(-.235,.004,.068,-.431,()=>{

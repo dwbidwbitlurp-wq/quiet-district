@@ -7,6 +7,8 @@
  */
 
 import {bakeRoomShadows,roomShadeGLSL} from './inside/shadow.js';
+import {BREACH_LINTEL,SASH_CENTRES,SASH_WIDTH,SASH_HEIGHT,SASH_SILL,missingPane,roomAperturesGLSL} from './inside/apertures.js';
+import {parlorAirGLSL} from './inside/scattering.js';
 
 const TIMBER=0, LIME=1, BRICK=2, PLANKS=3, SMEAR=4, METAL=5, FABRIC=6, GRIT=7,
       DAMP=8, MASON=9, LEAD=10, MOSS=11, PAPER=12, STONE=13, TILE=14, PLAIN=15,
@@ -98,30 +100,18 @@ const functions=`
     r*=.37+.63*smoothstep(.018,.056,min(abs(a-1.19),abs(a-1.48)));
     return max(w,r);
   }
-  // The direct sun and the wet floor see the same missing wall, sashes and
-  // rails. Return the hole and glass separately: their reflectances differ.
-  float houseDoor(vec2 p){
-    return 1.-smoothstep(-.08,.1,max(abs(p.x)-1.96,p.y-3.52));
-  }
-  vec2 houseOpening(vec2 p){
-    float hole=1.-smoothstep(-.08,.1,max(abs(p.x+13.18)-1.54,p.y-4.14));
-    float u=p.x< -7.86?p.x+9.4:p.x+6.15;
-    float frame=(1.-smoothstep(1.08,1.18,abs(u)))*(1.-smoothstep(1.43,1.55,abs(p.y-2.52)));
-    vec2 grid=abs(fract(vec2(u+1.15,p.y-1.02)*vec2(1.30435,1.33333)+.5)-.5);
-    return vec2(hole,frame*(.11+.68*smoothstep(.015,.095,min(grid.x,grid.y))));
-  }
-  float roomLight(vec3 p) {
+  // Irradiance and reflection see the same irregular opening. The first
+  // component transmits daylight, the second is filtered by old glass.
+  ${roomAperturesGLSL}
+  vec2 roomLight(vec3 p) {
     float n=(p.z+29.19)/24.;
     float east=(-4.22-p.x)/34.;
-    float gate = 0.;
     if(east<n && east>=0.) {
       vec2 d=vec2(p.z-24.*east+24.,p.y+31.*east);
-      gate=houseDoor(d);
-    } else if(n>=0.) {
-      vec2 aperture=houseOpening(p.xy+vec2(34.,31.)*n);
-      gate=max(aperture.x,aperture.y);
-    } else gate=1.;
-    return gate;
+      return vec2(houseDoor(d),0.);
+    }
+    if(n>=0.)return houseOpening(p.xy+vec2(34.,31.)*n);
+    return vec2(1.,0.);
   }
 `;
 const surface=`
@@ -215,7 +205,11 @@ const surface=`
       float attenuation = max(.01,grain)*rough;
       float pass=1.;
       if(m==16.) {
-        pass=p.x>29.2?(p.z> -12.?5.92:.652):.279;
+        pass=p.x>29.2?(p.z> -12.?4.97:.691):.289;
+        // Transmission through old rolled panes. Broad clarity belongs
+        // to the pane itself, not the bloom function or camera exposure.
+        float clarity=smoothstep(.367,.711,ct(4.,wp/vec2(2.44,2.77))+.17*(streak-.7));
+        pass*=mix(.729,1.19,clarity);
         // Outward faces read as darker street reflections, not lit display boards.
         if((p.x>29.2 && n.x>.3)||(p.z< -19. && n.z<-.3)||(p.z> -5. && n.z>.3)) pass=.27;
       } else if(m==17.) {
@@ -302,21 +296,23 @@ const surface=`
         float diffuseReflection=exp2(-1.879*dot(diffuseHit,diffuseHit))*smoothstep(.14,.55,ray.x);
         hit=p.xy+ray.xy*min(80.,(19.63+p.z)/max(.021,-ray.z));
         float s=sideLight(hit)*smoothstep(.04,.24,-ray.z)*step(6.,hit.x)*step(hit.x,29.9);
-        float pooling=smoothstep(.22,.82,broad+.16*(detail-.65));
-        float sharp=(e*.479+s*.225)*pooling*max(.01,broad-.19);
-        float mist=diffuseReflection*(.051+.183*pooling);
+        float grainFlood=smoothstep(.50,.83,detail+streak*.162);
+        float pooling=smoothstep(.28,.83,broad+.168*(detail-.65))*mix(.69,1.,grainFlood);
+        float sharp=(e*.412+s*.234)*pooling*max(.01,broad-.214);
+        float mist=diffuseReflection*(.056+.204*pooling);
         float glint=visibility.z*(sharp+mist)*pow(1.-max(V.y,.0),2.);
         col+=vec3(1.,.615,.252)*glint*clamp((detail-.418)*2.35,.0,1.);
       }
     } else {
       vec3 visibility=roomVisibility(p,false);
-      float lux=roomLight(p)*visibility.x;
+      vec2 lux=roomLight(p)*visibility.x;
       float opening=1.-smoothstep(.35,4.9,length(p.xz-vec2(-13.1,-29.3)));
       float side=1.-smoothstep(.35,5.,length(p.xz-vec2(-4.3,-24.)));
       float atrium=smoothstep(28.8,31.7,-p.z);
       float port=1.-smoothstep(.0,3.6,distance(p.xz,vec2(-13.,-19.33)));
-      vec3 ambient=vec3(.047,.039,.034)*(.45+.76*yn)
-                  +vec3(.043,.047,.032)*(opening+side+port)+vec3(.28,.326,.219)*atrium;
+      vec3 ambient=vec3(.039,.039,.037)*(.45+.76*yn)
+                  +vec3(.044,.052,.050)*opening+vec3(.043,.046,.032)*(side+port)
+                  +vec3(.249,.306,.242)*atrium;
       // Diffuse return from the open wall onto the tableware, and from
       // the east doorway onto the old sofa. These pools stay anchored to
       // the receiving walls; the window jambs and ceiling are not lifted.
@@ -326,7 +322,7 @@ const surface=`
       float lounge=exp2(-1.71*dot(seat,seat))*(1.-smoothstep(-17.23,-15.10,p.x));
       ambient+=vec3(.19,.178,.133)*tea*(.231+.769*max(0.,dot(N,vec3(-.351,.481,-.806))));
       ambient+=vec3(.174,.166,.142)*lounge*(.14+.86*max(0.,dot(N,vec3(.855,.496,-.151))));
-      vec3 direct=vec3(1.,.764,.426)*lux*(.03+lambert)*1.61;
+      vec3 direct=(vec3(.886,.930,.824)*lux.x+vec3(1.26,.893,.482)*lux.y)*(.03+lambert)*1.55;
       // A slumped ivy mat shades the inner jamb below the broken lintel.
       // Keep direct sunlight on the exposed splinters and glass.
       if(m==8.&&n.z>.75&&p.z< -28.842&&p.z> -29.03){
@@ -361,7 +357,7 @@ const surface=`
       }
       if((m==2.||m==7.||m==8.)&&p.x> -12.21&&p.x< -11.54&&p.z> -29.49&&p.z< -28.81){
         float bounce=max(.0,-n.x)*(.278+.849*detail+.459*streak);
-        col+=vec3(.147,.128,.083)*bounce*(.49+.51*smoothstep(.15,2.,p.y))*mix(.89,grain,.76);
+        col+=vec3(.118,.115,.091)*bounce*(.49+.51*smoothstep(.15,2.,p.y))*mix(.89,grain,.76);
       }
       if(m==11.&&p.x> -10.87&&p.x< -9.19&&p.z< -28.673&&p.y>.8){
         // Semi-translucent at the perimeter, nearly black against the panes.
@@ -370,10 +366,10 @@ const surface=`
       if(p.y>4.31&&p.z< -22.1&&n.y<-.31&&(m==1.||m==7.)){
         // Pale light reflected from the missing wall picks out the damp
         // ceiling behind the five blades. The fan itself remains in shadow.
-        vec2 spillUv=(p.xz-vec2(-10.56,-26.86))/vec2(4.49,2.29);
+        vec2 spillUv=(p.xz-vec2(-10.82,-27.00))/vec2(3.69,1.98);
         float spot=exp2(-2.01*dot(spillUv,spillUv));
         float oldPlaster=.259+.874*smoothstep(.457,.816,.54*detail+.24*streak+.22*broad);
-        col+=vec3(.132,.115,.071)*spot*oldPlaster;
+        col+=vec3(.119,.112,.084)*spot*oldPlaster;
       }
     }
     if(m==0.&&roomFine>.0&&!shell&&p.y<2.8){
@@ -415,15 +411,17 @@ const surface=`
         float forward=smoothstep(-.21,.69,dot(-V,vec3(.932,.22,.289)));
         col+=vec3(1.,.521,.163)*glow*(.146+.854*forward);
       } else {
-        float glow=.181*air(p,vec3(-12.855,2.638,-28.663),vec3(.14,.37,-.91),3.12,1.474);
-        glow+=.116*air(p,vec3(-12.417,2.264,-27.558),vec3(-.669,.408,-.62),3.32,1.051);
-        glow+=.027*air(p,vec3(-8.723,2.493,-28.277),vec3(.519,.498,-.693),3.91,1.634);
-        float falloff=.29+.71*smoothstep(.15,2.17,p.y);
-        float angle=smoothstep(.847,.976,dot(-V,vec3(.889,.201,-.409)));
-        falloff*=.259+.741*angle;
-        if(m==8.&&p.z< -28.68&&p.z> -29.42)falloff*=.218;
-        if(m==11.)falloff*=.57;
-        col+=vec3(.993,.891,.688)*glow*falloff*mix(.19,1.,smoothstep(-34.,-29.,cameraPosition.z));
+        ${parlorAirGLSL}
+        float head=smoothstep(.30,2.46,p.y);
+        float angle=smoothstep(.79,.979,dot(-V,vec3(.889,.201,-.409)));
+        float falloff=(.22+.78*head)*(.229+.771*angle);
+        // Keep the chipped sill and wet leaves silhouetted before a shaft
+        // ever hits the lens. Glass diffusion is amber, sky through the
+        // broken masonry stays neutral with a faint green bounce.
+        if(m==8.&&p.z< -28.68&&p.z> -29.42)falloff*=.194;
+        if(m==11.)falloff*=.46;
+        vec3 scatter=vec3(.911,.947,.865)*airFromWall+vec3(1.,.716,.421)*airFromGlass;
+        col+=scatter*falloff*mix(.19,1.,smoothstep(-34.,-29.,cameraPosition.z));
       }
     }
     if(roomLamp>.001 && (m<16.||m==21.)){
@@ -495,7 +493,7 @@ function surfaceMaterial(T,ctx){
     if(software)m.userData.softwareRoomAtlas=original;
   }
   m.name='Historic rooms · projected window light';
-  m.customProgramCacheKey=()=> 'quiet-rooms-v10';
+  m.customProgramCacheKey=()=> 'quiet-rooms-v11';
   m.onBeforeCompile=shader=>{
     shader.uniforms.chapelAtlas=atlas;
     shader.uniforms.roomLamp=m.userData.roomLamp;
@@ -788,6 +786,7 @@ function accents(T,group){
               // sighting along the shaft, but not when looking from outdoors.
               if(wpos.x< -6.31&&data.z>.82){
                 vec3 ray=normalize(wpos-cameraPosition);
+                c=mix(c,vec3(.887,.949,.901),smoothstep(.85,1.,data.z));
                 float forward=smoothstep(.851,.978,dot(ray,vec3(.889,.201,-.409)));
                 // Frontal views retain the dark reveal. Looking across it
                 // towards the light picks up dense, forward-scattered dust.
@@ -1153,12 +1152,17 @@ function wallKit(api,end,depth) {
     rect(x0,left,0,top,.42,col,LIME);
     rect(right,x1,0,top,.42,col,LIME);
     if(!open)rect(left,right,0,sill,.42,col,LIME);
+    const glass=[0xd4ad75,0xd1ad7f,0xc6a374,0xd6ac75,0xc9ae85,0xc9a678,0xd9b47f];
     for(let i=1;i<p.length;i++){
       const a=p[i-1],b=p[i];
       infill(a,b,[b[0],top],[a[0],top],col,LIME);
       const lo=rim[i-1],hi=rim[i];
       wedge(a,b,hi,lo,i%2?0xa78a67:trimcol,STONE,-.267,.267,true);
-      if(!open)sheet([a[0],spring-.025],[b[0],spring-.025],b,a,WARM,LANCET);
+      if(!open){
+        const i0=Math.floor(i*3/p.length);
+        const glaze=glass[(Math.floor(u+3*depth)+i0+140)%glass.length];
+        sheet([a[0],spring-.025],[b[0],spring-.025],b,a,glaze,LANCET);
+      }
       // Two continuous rails meet at the apex. A mitred strip avoids
       // hundreds of hidden end caps and gaps between the old segment boxes.
       wedge(inner[i-1],inner[i],b,a,TRIM,TIMBER,-.095,.095);
@@ -1174,7 +1178,11 @@ function wallKit(api,end,depth) {
       }
     }
     if(open)return;
-    sheet([left,sill],[right,sill],[right,spring-.025],[left,spring-.025],WARM,LANCET);
+    const transom=sill+(spring-sill)*.56;
+    for(const [j,l,r] of [[0,left,u],[1,u,right]])for(const [row,low,high] of [[0,sill,transom],[1,transom,spring-.025]]){
+      const offset=(Math.floor(u*.73+depth*1.5)+j*2+row+73)%glass.length;
+      sheet([l,low],[r,low],[r,high],[l,high],glass[offset],LANCET);
+    }
     rect(left-.303,right+.303,sill-.153,sill+.062,.84,0x9b8261,STONE);
     rect(left-.18,right+.18,sill-.38,sill-.14,.586,0x776044,STONE);
     rect(u-.059,u+.059,sill,apex,.174,TRIM,TIMBER);
@@ -1192,7 +1200,7 @@ function wallKit(api,end,depth) {
   }
   function rose(z,y,r){
     const count=api.software?32:64,pt=(a,s)=>[z+Math.cos(a)*s,y+Math.sin(a)*s];
-    const tints=[0xefc67e,0xecc47b,0xf1c987,0xe5b86d,0xf1c481,0xe7b56c,0xedc47a,0xecc278];
+    const tints=[0xe9bb73,0xebca8d,0xf0cd91,0xdfb87d,0xecbd78,0xd5ab71,0xe8c384,0xe2ba77];
     for(let j=0;j<count;j++){
       const a=TAU*j/count,b=TAU*(j+1)/count;
       const rad=a=>2/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a)));
@@ -1372,6 +1380,27 @@ function chapelPortal(api,west){
   for(const z of [-17.12,-6.88])box(5.97,.48,z,.286,.232,5.66,0x8e795f,MASON);
 }
 
+// Chamfered, hewn truss stock. The end lands inside its supported
+// member, so only the faces that can catch the amber light are built.
+// Slightly different arrises reveal the joinery at a grazing angle.
+function hewnBeam({face,beam,software},a,b,w,h,hex,phase=0) {
+  if(software&&Math.min(w,h)<.29){beam(a,b,w,h,hex);return;}
+  const t=unit(sub(b,a)),u=unit(cross(Math.abs(t[1])>.98?[0,0,1]:UP,t)),v=cross(t,u);
+  const x=w*.5,y=h*.5,c=Math.min(w,h)*.081;
+  const section=[
+    [x,y-c],[x-c,y],[-x+c,y],[-x,y-c],[-x,-y+c],[-x+c,-y],[x-c,-y],[x,-y+c]
+  ];
+  const ring=(p,k)=>section.map(([x,y],j)=>{
+    const irregular=.0052*Math.sin(phase*1.917+2.517*j+k*3.761);
+    return add(p,add(mul(u,x+k*irregular),mul(v,y-irregular)));
+  });
+  const a0=ring(a,-1),b0=ring(b,1);
+  for(let i=0;i<8;i++){
+    const j=(i+1)%8;
+    const worn=i%2===0;
+    face(a0[i],a0[j],b0[j],b0[i],hex,TIMBER,worn?.96+.08*Math.sin(phase+i):1.);
+  }
+}
 function chapelShell(api){
   const {layer,box,rod,beam,face,block,shadow,halo,shaft,rand,ivy,grass,prism}=api;
   layer('Chapel · nave, attic and cut stone portals');
@@ -1504,12 +1533,21 @@ function chapelShell(api){
       }
       continue;
     }
-    box(x,9.055,-12,.355,.39,15.586,0x4e2f1e);
+    hewnBeam(api,[x,9.055,-19.793],[x,9.055,-4.207],.355,.39,0x4e2f1e,x);
     box(x,10.951,-12,.386,5.67,.422,0x4d2d17);
+    // Flat hand-forged straps bridge the king-post scarf and sit proud of
+    // the bevel. Leave the low masonry and the walking aisle untouched.
+    for(const sign of [-1,1]){
+      const near=x+.178*sign;
+      box(near,9.33,-12,.023,.752,.391,0x584039,METAL);
+      if(!api.software)for(const y of [9.106,9.334,9.603]){
+        rod([near,y,-12.111],[near+sign*.026,y,-12.111],.019,.015,0x6a4e3b,METAL,5);
+      }
+    }
     box(x,8.292,-12,.484,.327,.542,0x6b4525);
     for(const sign of [-1,1]){
-      beam([x,9.336,-12+sign*7.82],[x,13.663,-12],.361,.411,0x56321b);
-      beam([x,9.123,-12+sign*.273],[x,11.307,-12+sign*4.137],.264,.28,0x522d18);
+      hewnBeam(api,[x,9.336,-12+sign*7.82],[x,13.663,-12],.361,.411,0x56321b,x+sign*.932);
+      hewnBeam(api,[x,9.123,-12+sign*.273],[x,11.307,-12+sign*4.137],.264,.28,0x522d18,x-sign*.213);
       beam([x,9.23,-12+sign*4.23],[x,11.172,-12+sign*4.23],.22,.282,0x442917);
       box(x,9.047,-12+sign*4.23,.423,.439,.163,0x453636,METAL);
       box(x,9.046,-12+sign*1.12,.415,.434,.167,0x493a36,METAL);
@@ -2255,26 +2293,26 @@ function abandonedShell(api){
   // The missing roof exposes the brick backing of the inner partition.
   const exposed=(a,b,h,H)=>A.sheet([a,h],[a,H],[b,H],[b,h],0x91755a,BRICK,-.225);
   for(const [a,b] of [[-18.58,-14.72],[-11.62,-10.55],[-8.25,-7.3],[-5,-4.42]])exposed(a,b,.14,4.73);
-  for(const u of [-9.4,-6.15]){
-    const a=u-1.15,b=u+1.15,low=1.02,high=4.02;
+  for(const [which,u] of SASH_CENTRES.entries()){
+    const a=u-SASH_WIDTH*.5,b=u+SASH_WIDTH*.5,low=SASH_SILL,high=low+SASH_HEIGHT;
     exposed(a,b,.14,low); exposed(a,b,high,4.74);
     A.rect(a,b,0,low,.424,old,DAMP);
     A.rect(a,b,high,4.74,.424,old,DAMP);
     A.rect(a-.17,b+.17,low-.126,low+.031,.834,0x7d613d,TIMBER);
     A.rect(a-.077,b+.077,high-.044,high+.11,.561,0x71583c,TIMBER);
     for(let i=0;i<=3;i++){
-      const x=a+i*2.3/3,border=i===0||i===3;
+      const x=a+i*SASH_WIDTH/3,border=i===0||i===3;
       A.rect(x-(border?.059:.021),x+(border?.059:.021),low,high,border?.272:.136,0x5d4935,TIMBER);
     }
     for(let i=0;i<=4;i++){
-      const h=low+i*.75;
+      const h=low+i*SASH_HEIGHT/4;
       const weight=i===2?.049:.027;
       A.rect(a,b,h-weight,h+weight,i===2?.221:.137,0x5d4935,TIMBER);
     }
     for(let col=0;col<3;col++)for(let row=0;row<4;row++){
-      const x=a+col*2.3/3,w=2.3/3,h=low+row*.75;
-      const tint=pick([0xdfc693,0xd1b87c,0xe6cf9a,0xe7d2ab,0xe6d4aa]);
-      if(u>-7&&row>1&&col===0||u< -8&&row===0&&col===0){
+      const w=SASH_WIDTH/3,x=a+col*w,h=low+row*SASH_HEIGHT/4;
+      const tint=pick([0xddbc83,0xd4b177,0xe5c68f,0xe7cfa3,0xe6ca96]);
+      if(missingPane(which,row,col)){
         A.sheet([x,h],[x+w,h],[x+w-.21,h+.29],[x+.247,h+.179],tint,HAZE);
         A.sheet([x+w,h+.75],[x+w-.41,h+.75],[x+w,h+.337],null,tint,HAZE);
       }else A.sheet([x,h],[x+w,h],[x+w,h+.75],[x,h+.75],tint,HAZE);
@@ -2301,9 +2339,7 @@ function abandonedShell(api){
     face(middle(p,i-1),middle(q,i),end(q,depth(i)),end(p,depth(i-1)),i%3?0xa38b6d:0x9a7049,GRIT);
     face(back(p,i-1),back(q,i),A.P(-11.51,q[1],-.213),A.P(-11.51,p[1],-.213),0x926247,BRICK);
   }
-  const lip=[[-14.72,2.947],[-14.56,3.124],[-14.5,3.511],[-14.294,3.438],[-14.16,3.767],
-    [-13.909,3.917],[-13.721,3.84],[-13.528,4.061],[-13.189,4.217],[-12.851,4.164],
-    [-12.433,4.316],[-12.21,4.125],[-12.014,4.094],[-11.804,3.896],[-11.62,3.863]];
+  const lip=BREACH_LINTEL;
   for(let i=1;i<lip.length;i++){
     const a=lip[i-1],b=lip[i];
     A.wedge(a,b,[b[0],4.74],[a[0],4.74],0x8f806b,DAMP,-.247,.27);
@@ -2317,8 +2353,8 @@ function abandonedShell(api){
   }
   beam([-14.718,3.207,-28.882],[-14.326,3.87,-28.787],.083,.081,0x815e44);
   beam([-14.428,3.779,-28.652],[-13.979,4.284,-28.936],.063,.057,0x8c6e4a);
-  halo([-13.212,3.146,-29.434],[1,0,0],3.773,3.618,.373,.94);
-  halo([-12.992,2.904,-32.937],[1,0,0],4.443,3.346,.291,.89);
+  halo([-13.24,2.78,-29.59],[1,0,0],2.401,2.885,.403,.98);
+  halo([-13.02,2.488,-32.87],[1,0,0],3.38,2.514,.335,.98);
   shaft([-12.834,3.987,-29.014],[-15.277,.177,-24.937],[1,0,0],1.23,2.064,.122,.94);
   shaft([-12.464,3.976,-28.821],[-11.852,.188,-26.842],[1,0,0],1.118,2.736,.155,.91);
   shaft([-13.645,3.814,-28.977],[-9.351,.227,-25.804],[.727,0,-.685],.739,1.823,.192,.86);
@@ -2937,17 +2973,29 @@ function abandonedContents(api){
   turn(.093,.116,.193,.198,0x93724b,BRASS);
   turn(-.09,-.061,.219,.218,0x8b6842,BRASS);
   turn(-.162,-.111,.132,.209,0x634931,METAL,true);
+  if(!api.software){
+    // Worn cast motor with narrow vent ports between the brass bands.
+    for(let j=0;j<20;j++){
+      const t=TAU*(j+.414)/20,c=Math.cos(t),s=Math.sin(t);
+      const n=[c,0,s],k=[s,0,-c];
+      const P=(u,v,r)=>add([x,y+v,z],add(mul(n,r),mul(k,u)));
+      face(P(-.008,-.041,.209),P(.008,-.041,.209),P(.008,.015,.201),P(-.008,.015,.201),
+        0x29251d,METAL,.77);
+    }
+  }
   const local=theta=>(u,v,w=0)=>[x+Math.cos(theta)*u+Math.sin(theta)*w,y+v,z-Math.sin(theta)*u+Math.cos(theta)*w];
   for(let i=0;i<5;i++){
     const P=local(i*TAU/5+.895);
     beam(P(.125,0),P(.513,.013,.03),.078,.047,0x684d34,METAL);
-    const upper=(r,s)=>P(r,.014+s*.16+r*.026,s),under=(r,s)=>P(r,-.022+s*.16+r*.026,s);
-    const contour=[[.347,-.048],[.502,-.093],[1.339,-.146],[1.477,-.091],[1.497,.069],[1.382,.148],[.422,.089]];
+    const twist=(r,s)=>s*(.169-.043*r)+r*.024+.012*(r-.76)**2;
+    const upper=(r,s)=>P(r,.015+twist(r,s),s),under=(r,s)=>P(r,-.020+twist(r,s),s);
+    const contour=[[.347,-.048],[.502,-.093],[1.339,-.146],[1.477,-.091],
+      ...(i===1?[[1.484,-.024],[1.461,-.01]]:[]),[1.497,.069],[1.382,.148],[.422,.089]];
     for(let j=0;j<contour.length;j++){
       const a=contour[j],b=contour[(j+1)%contour.length];
-      face(upper(...a),upper(...b),under(...b),under(...a),0x4c3724,TIMBER);
+      face(upper(...a),upper(...b),under(...b),under(...a),j%3===0?0x564028:0x493522,TIMBER);
       face(upper(.826,0),upper(...b),upper(...a),null,0x4e3627,TIMBER);
-      face(under(.826,0),under(...a),under(...b),null,0x382a1e,TIMBER);
+      face(under(.826,0),under(...a),under(...b),null,j%4?0x3c2a1e:0x433322,TIMBER);
     }
     if(!api.software){
       rod(P(.4,-.024),P(.4,-.007),.021,.027,0x95744b,BRASS,6);

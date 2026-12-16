@@ -5,26 +5,27 @@ import {loadFoliage} from './atmosphere/atlas.js';
 import {loadBark} from './atmosphere/wood.js';
 import {makeSwifts} from './atmosphere/swifts.js';
 import {clamp, localAir, smooth} from './atmosphere/math.js';
+import {SKY_HORIZON, SUN_VECTOR} from './atmosphere/weather.js';
 
 export function buildAtmosphere(ctx) {
   const {THREE:T,scene,camera,renderer} = ctx;
   ctx.vegetation ??= [];
   const qualityNames = ['low','medium','high'];
   let quality, flora, done=false, visualClock=0, previousElapsed=0, mist=0;
-  const env = new T.HemisphereLight(0xbbc8c6,0x918572,1.85);
+  const env = new T.HemisphereLight(0xbeccd0,0x8e8673,1.65);
   env.name='Небесный свет';
   const sun = new T.DirectionalLight(0xffe0aa,2.2);
-  sun.name='Вечернее солнце';
-  const ray = new T.Vector3(34,31,-24);
+  sun.name='Свет за облаками';
+  const ray = new T.Vector3(...SUN_VECTOR);
   sun.target.position.set(0,5,-16);
   sun.position.copy(ray).multiplyScalar(2.15).add(sun.target.position);
   env.position.set(0,1,0);
   scene.add(env,sun,sun.target);
   const oldBackground=scene.background, oldFog=scene.fog;
-  scene.background=new T.Color(0xe1dfe4);
-  const fog=scene.fog=new T.FogExp2(0xd8d8d5,.01675);
-  const fogDay=new T.Color(0xd8d8d5), fogPark=new T.Color(0xd6d9df);
-  const fogAmber=new T.Color(0xf4deb9), fogMist=new T.Color(0xdedce0);
+  scene.background=new T.Color(SKY_HORIZON);
+  const fog=scene.fog=new T.FogExp2(0xd5d9d9,.01625);
+  const fogDay=new T.Color(0xd5d9d9), fogPark=new T.Color(0xcfd9e0);
+  const fogAmber=new T.Color(0xe7d2b1), fogMist=new T.Color(0xe4e7e5);
   const view=new T.Vector3(0,0,-1);
   const shadow=sun.shadow;
   Object.assign(shadow.camera,{left:-67, right:67, top:51,bottom:-51,near:1.2,far:206});
@@ -102,18 +103,23 @@ export function buildAtmosphere(ctx) {
     const inside=Math.max(a.hall,a.chapel);
     // Bounce off the pale, rain-washed frontages. This does not alter the
     // camera exposure selected by the player or the warm light indoors.
-    env.intensity=1.85+.28*a.street;
-    sun.intensity=2.2+.16*a.street;
+    // Leaf and wall shade have a cooler sky bounce; only the direct break
+    // in the clouds keeps its amber. This leaves real light contrast before
+    // the film response, including in the low setting.
+    env.intensity=1.65+.445*a.street+.08*a.park-.16*a.alley-.15*a.grove;
+    sun.intensity=2.28+.17*a.street+.06*a.park;
     // A bank of light mist sits across the far side of the opening. It
     // thins as the player walks through or turns back toward the greenhouse.
     if(a.clearing)camera?.getWorldDirection?.(view);
     a.mist=mist=a.clearing*smooth(.18,.91,-view.z);
-    fog.color.copy(fogDay).lerp(fogPark,a.park).lerp(fogAmber,.42*inside).lerp(fogMist,a.mist);
+    fog.color.copy(fogDay).lerp(fogPark,a.park).lerp(fogAmber,.34*a.chapel+.10*a.hall).lerp(fogMist,a.mist);
     // The wind clears the western bank and opens a narrow sightline under
     // the footbridge. Keep the warm room and the glade's mist independent.
     const bank=smooth(-29,-40,p.z)*smooth(1,-6,p.x)*(1-a.hall);
-    const day=.01675-.004*a.street-.0043*a.park-.0026*bank;
-    fog.density=clamp(day+a.grove*.0039-inside*.0047+.0123*a.mist,.008,.039);
+    const day=.01565-.0044*a.street-.0042*a.park-.0024*bank;
+    fog.density=clamp(day+a.grove*.0035-inside*.0041+.0123*a.mist,.008,.039);
+    if(!ctx.software&&(ctx.lens?.supported===false||quality==='low'||ctx.settings?.lens===false))
+      fog.density+=.0032*a.mist+.0009*a.street;
     sky.update(t,a);
     motes.update(t,a);
     swifts.update(t);

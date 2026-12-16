@@ -4,6 +4,7 @@
  * finite-interval response. Integrating only up to the nearest visible
  * surface keeps the beam behind the fan and in front of the window.
  */
+import {PARLOR_AIR} from '../inside/scattering.js';
 const fade=new Float32Array(512);
 for(let i=0;i<fade.length;i++)fade[i]=Math.exp(-i/80);
 function shaft(source,end,width,gain,breadth=.75){
@@ -29,20 +30,17 @@ const chapelShafts=[
   shaft([21.92,2.52,-19.54],[17.71,.14,-15.76],1.35,76)
 ];
 const parlorShafts=[
-  haze([-12.855,2.638,-28.663],[.14,.37,-.91],3.12,1.474,112),
-  haze([-12.417,2.264,-27.558],[-.669,.408,-.62],3.32,1.051,84),
-  haze([-8.723,2.493,-28.277],[.519,.498,-.693],3.91,1.634,39),
-  shaft([-12.834,3.987,-29.014],[-15.277,.177,-24.937],1.02,36),
-  shaft([-12.464,3.976,-28.821],[-11.852,.188,-26.842],.77,42),
-  shaft([-13.645,3.814,-28.977],[-9.351,.227,-25.804],.48,38),
-  shaft([-13.32,3.43,-29.11],[-8.75,.34,-25.57],.31,26),
-  shaft([-13.785,3.994,-28.928],[-8.349,.832,-25.804],.76,58),
-  shaft([-13.611,3.832,-28.873],[-8.222,.548,-25.64],.236,36),
-  shaft([-12.943,3.985,-28.885],[-10.982,.143,-26.223],.675,32),
-  shaft([-12.75,2.63,-29.36],[-9.48,.21,-25.97],.22,15)
+  ...PARLOR_AIR.map(p=>({...haze(p.from,p.axis,p.span,p.radius,p.energy*635),cool:!p.filtered,atrium:p.atrium})),
+  {...shaft([-12.834,3.987,-29.014],[-15.277,.177,-24.937],.82,34),cool:true},
+  {...shaft([-12.464,3.976,-28.821],[-11.852,.188,-26.842],.67,41),cool:true},
+  {...shaft([-13.645,3.814,-28.977],[-9.351,.227,-25.804],.39,34),cool:true},
+  {...shaft([-13.32,3.43,-29.11],[-8.75,.34,-25.57],.31,24),cool:true},
+  {...shaft([-13.785,3.994,-28.928],[-8.349,.832,-25.804],.69,49),cool:true},
+  {...shaft([-13.611,3.832,-28.873],[-8.222,.548,-25.64],.236,32),cool:true},
+  {...shaft([-10.041,2.67,-29.118],[-7.86,.206,-26.67],.465,21),cool:false}
 ];
 const clip=x=>x< -1?-1:x>1?1:x;
-export function illuminateAir(f,chapel,glow,cols,rows,amount) {
+export function illuminateAir(f,chapel,glow,cols,rows,amount,coolGlow=null) {
   const {depth,inv,width,height,fx,fy,hw,hh}=f;
   const eyeX=inv[12],eyeY=inv[13],eyeZ=inv[14];
   // From behind the collapsed slab the eye is level with the sunlit
@@ -51,6 +49,7 @@ export function illuminateAir(f,chapel,glow,cols,rows,amount) {
   const across=behind*behind*(3-2*behind);
   for(const a of chapel?chapelShafts:parlorShafts) {
     const {x,y,z,u,v,w,width:r,gain,adjust:k}=a;
+    const target=a.cool&&coolGlow?coolGlow:glow;
     const originX=eyeX-x,originY=eyeY-y,originZ=eyeZ-z;
     const off=k*(originX*u+originY*v+originZ*w);
     const ox=originX+off*u,oy=originY+off*v,oz=originZ+off*w;
@@ -86,11 +85,12 @@ export function illuminateAir(f,chapel,glow,cols,rows,amount) {
           const y=eyeY+ry*reach,h=Math.min(1,Math.max(0,(y-.15)/2.02));
           ambient*=.29+.71*h*h*(3-2*h);
           const cone=(.889*rx+.201*ry-.409*rz)/Math.sqrt(rx*rx+ry*ry+rz*rz);
-          const fwd=Math.min(1,Math.max(0,(cone-.847)/.129));
+          const fwd=Math.min(1,Math.max(0,(cone-.801)/.178));
           const facing=fwd*fwd*(3-2*fwd);
-          ambient*=a.haze?.425+(.268+.77*across)*facing:.38+(.66+2.18*across)*facing;
+          ambient*=a.atrium?.56+.43*(1-across):a.haze?
+            .375+(.206+.65*across)*facing:.35+(.64+1.93*across)*facing;
         }
-        glow[b+i]+=ambient;
+        target[b+i]+=ambient;
       }
     }
   }

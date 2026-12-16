@@ -46,19 +46,28 @@ class Cards {
     const wind=Math.min(opts.wind??.25,raised?.08:1);
     const root=tile<=SPRITE.daisies?(opts.root??.61):
       tile===SPRITE.reeds||tile===SPRITE.nettles||tile===SPRITE.fern?.74:1;
+    let wx=0,wy=0,wz=0;
+    if(opts.warp){
+      wx=uy*vz-uz*vy;wy=uz*vx-ux*vz;wz=ux*vy-uy*vx;
+      const bend=opts.warp/(Math.hypot(wx,wy,wz)||1);
+      wx*=bend;wy*=bend;wz*=bend;
+    }
     for(let i=0;i<4;i++){
       const left=(i&1)===0, up=i>1;
       const side=left?-.5:.5, h=up?1:0;
       const spread=side*(up?1:root);
       const a=base+i, b=a*3;
-      this.xyz[b]=x+ux*spread+vx*h;
-      this.xyz[b+1]=y+uy*spread+vy*h;
-      this.xyz[b+2]=z+uz*spread+vz*h;
+      // A folded blade has real depth at the two loose corners, not a
+      // planar decal. The two triangles share a diagonal through the rib.
+      const bend=(left!==up)?0:(up?1:.32);
+      this.xyz[b]=x+ux*spread+vx*h+wx*bend;
+      this.xyz[b+1]=Math.max(opts.minY??-Infinity,y+uy*spread+vy*h+wy*bend);
+      this.xyz[b+2]=z+uz*spread+vz*h+wz*bend;
       // Smooth a spray into its neighbours rather than lighting each leaf
       // cluster like a flat sheet. Normals are baked, not evaluated per frame.
-      const rx=nx+wrap*(ux*side+vx*(h-.5));
-      const ry=ny+wrap*.64*(uy*side+vy*(h-.5));
-      const rz=nz+wrap*(uz*side+vz*(h-.5));
+      const rx=nx+wrap*(ux*side+vx*(h-.5))-wx*side;
+      const ry=ny+wrap*.64*(uy*side+vy*(h-.5))-wy*side;
+      const rz=nz+wrap*(uz*side+vz*(h-.5))-wz*side;
       const nl=127/(Math.sqrt(rx*rx+ry*ry+rz*rz)||1);
       this.nrm[b]=Math.round(rx*nl);
       this.nrm[b+1]=Math.round(ry*nl);
@@ -101,7 +110,7 @@ function leafMaterial(T,map,time,brush) {
   });
   mat.name='Листва · мягкое просвечивание';
   mat.color.setRGB(colorscale,colorscale,colorscale);
-  mat.customProgramCacheKey=()=> 'quiet-leaves-r6';
+  mat.customProgramCacheKey=()=> 'quiet-leaves-r7';
   // Leaves are thin. Using the same slowly varying upward normal on both
   // sides gives a diffuse, transmissive reading, not black card backs.
   mat.onBeforeCompile=(shader)=>{
@@ -159,7 +168,30 @@ function leafMaterial(T,map,time,brush) {
       .replace('#include <normal_fragment_begin>',`
         #include <normal_fragment_begin>
         normal *= faceDirection;
-      `);
+      `)
+      .replace('#include <lights_lambert_pars_fragment>',
+        T.ShaderChunk.lights_lambert_pars_fragment.replace(
+          'vec3 irradiance = dotNL * directLight.color;',`
+          // A thin leaf glows at grazing angles, but only where light
+          // reaches it. The renderer has already applied the shadow
+          // term to directLight; no extra map or unshadowed emission.
+          float forward=max(0.,dot(-directLight.direction,geometryViewDir));
+          float through=forward*forward*forward*(1.-.72*dotNL);
+          vec3 irradiance=(dotNL + .175 * through * vec3(1.,.96,.68))*directLight.color;
+          #ifdef USE_MAP
+            // Rain has made the waxy ivy and nettle cuticles glossier
+            // than the grass. The lobe is broad and subdued, not a mirror.
+            float wax = step(.25,vMapUv.y)*(1.-step(.50,vMapUv.y));
+            wax = max(wax, .38*step(.25,vMapUv.x)*(1.-step(.5,vMapUv.x))*(1.-step(.25,vMapUv.y)));
+            if(wax>.0 && dot(geometryPosition,geometryPosition)<576.){
+              vec3 halfRay=normalize(directLight.direction+geometryViewDir+vec3(0.,0.,.0001));
+              float highlight=pow(max(0.,dot(geometryNormal,halfRay)),24.);
+              float close=1.-smoothstep(4.,24.,length(geometryPosition));
+              reflectedLight.directDiffuse+=directLight.color*(wax*close*.035*highlight);
+            }
+          #endif
+          `)
+      );
   };
   return mat;
 }
@@ -178,10 +210,19 @@ export function foliagePainter(ctx,parent,texture,view,brush){
   function card(id,x,y,z,w,h,yaw,value,opts={}){
     const cs=Math.cos(yaw), sn=Math.sin(yaw);
     const flat=opts.flat;
+    let ux=cs*w,uy=opts.rise||0,uz=sn*w;
+    let vx=flat?-sn*h:opts.leanX||0,vy=flat?0:h,vz=flat?cs*h:opts.leanZ||0;
+    if(!flat&&(opts.roll||opts.pitch)){
+      // Real rotation in an orthogonal local frame, not a skewed texture.
+      // Keep the leaf rooted at the selected point along its vine.
+      const sr=Math.sin(opts.roll||0),cr=Math.cos(opts.roll||0);
+      const sp=Math.sin(opts.pitch||0),cp=Math.cos(opts.pitch||0);
+      ux=w*(cs*cr-sn*sp*sr); uy=w*cp*sr; uz=w*(sn*cr+cs*sp*sr);
+      vx=h*(-cs*sr-sn*sp*cr); vy=h*cp*cr; vz=h*(-sn*sr+cs*sp*cr);
+    }
     cards++;
     batch(x,z,!!opts.tall).push(id,x+(flat?sn*h*.5:0),y,z-(flat?cs*h*.5:0),
-      cs*w,opts.rise||0,sn*w,flat?-sn*h:opts.leanX||0,flat?0:h,flat?cs*h:opts.leanZ||0,
-      value,opts.level||0,opts);
+      ux,uy,uz,vx,vy,vz,value,opts.level||0,opts);
   }
   function finish(){
     for(const {cx,cz,high,cards:batch} of cells.values()){

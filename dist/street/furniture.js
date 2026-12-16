@@ -1,32 +1,44 @@
 // Small, readable silhouettes break up the horizontal rhythm of the road.
-import {PI,TAU,rng,tint,tile,mix} from './forge.js';
+import {PI,TAU,rng,tint,tile,mix,lerpColor} from './forge.js';
 import {sign} from './architecture.js';
+import {streetClutter} from './street-clutter.js';
 import {aabb,localToWorld} from './layout.js';
-const iron=0x383c39, brass=0x917349;
+const iron=0x383c39;
 
 function bin(b,r,x,z,yaw){
   // Slightly tapered, battered steel hopper with separate black moulded lids.
-  const forest=0x83937b, dark=0x565e55;
+  const forest=0x7f8a77, dark=0x424845;
   const {width,depth}=aabb(x,z,1.942,1.29,yaw);
   b.area(x,z,width,depth,{source:'hopper'});
   b.at(x,.006,z,yaw,()=>{
     b.decal(1,0,.033,0,3.073,2.29);
     b.decal(0,-.044,.036,0,2.216,1.622);
-    const front=[[-.86,.148,.552],[.86,.148,.552],[1.006,1.258,.706],[-1.006,1.258,.706]];
     const rim=0x626e61;
     for(const dir of [0,PI]){
       b.at(0,0,0,dir,()=>{
-        b.face('metal',[0x686752,0x545e52,forest,0x9ca08a],front,
-          front.map(([x,y])=>[x/2.15+(dir?.471:0),y/2.15+(dir?.732:0)]));
+        const sheet=(u,h,offset=0)=>{
+          const dent=dir?-.044*Math.sin(PI*h)*(1-u*u):
+            -.071*Math.exp(-((u-.198)**2*8.6+(h-.361)**2*13.4))*(1-u*u)*Math.sin(PI*h);
+          return [u*(.86+.146*h),.148+h*1.11,.552+h*.154+dent+offset];
+        };
+        const tones=(u,h)=>lerpColor(lerpColor(0x424942,0x616454,(u+1)*.5),
+          lerpColor(forest,0xadad98,(u+1)*.5),h);
+        const us=[-1,-.656,-.43,.04,.353,.74,1],vs=[0,.18,.486,.828,1];
+        for(let i=1;i<us.length;i++)for(let j=1;j<vs.length;j++){
+          const uv=[[us[i-1],vs[j-1]],[us[i],vs[j-1]],[us[i],vs[j]],[us[i-1],vs[j]]];
+          const p=uv.map(([u,v])=>sheet(u,v));
+          b.face('metal',uv.map(([u,v])=>tones(u,v)),p,
+            p.map(([x,y])=>[x/2.15+(dir?.471:0),y/2.15+(dir?.732:0)]));
+        }
         if(!dir){
           // A bent strip of galvanised metal closes a previous split. Keep
           // the rivets clear of the two welded ribs underneath the creeper.
-          const sheet=(u,h,offset=.013)=>[u*(.86+.146*h),.148+h*1.11,.552+h*.154+offset];
+          const patch=(u,h,offset=.013)=>sheet(u,h,offset);
           b.face('metal',[0xafa785,0x928e73,0xdbd6b8,0xe6e0bf,0xe4d6be],[
-            sheet(-.952,.097),sheet(-.683,.097),sheet(-.677,.87),
-            sheet(-.77,.934,.032),sheet(-.958,.902)]);
+            patch(-.952,.097),patch(-.683,.097),patch(-.677,.87),
+            patch(-.77,.934,.032),patch(-.958,.902)]);
           for(const u of [-.918,-.726])for(const h of [.153,.842]){
-            const [px,py,pz]=sheet(u,h,.032);
+            const [px,py,pz]=patch(u,h,.032);
             b.box('flat',0x584833,px,py,pz,.023,.022,.018,29);
           }
         }
@@ -81,13 +93,29 @@ function bin(b,r,x,z,yaw){
     for(const side of [-1,1]){
       const pitch=side<0?.075:.112;
       b.at(.512*side,1.413,-.715,0,()=>{
-        b.box('metal',dark,0,0,.73,.996,.068,1.466);
-        for(let i=0;i<5;i++){
-          const xx=(i-2)*.188;
-          b.beam('metal',tint(0x747767,r(.78,1.17)),[xx,.038,.086],[xx,.038,1.36],.067,.037);
+        const contour=[-.497,-.451,-.217,0,.217,.451,.497];
+        const stations=[.025,.072,.258,.64,1.205,1.447,1.48];
+        const at=(x,z)=>[x,.009+.06*Math.sin(PI*z/1.49)*(1-(x/.502)**2)-
+          (side===1?.061*Math.exp(-((x+.116)**2*49+(z-1.11)**2*26)):0),z];
+        for(let i=1;i<contour.length;i++)for(let j=1;j<stations.length;j++){
+          const x=contour[i-1],u=contour[i],z=stations[j-1],v=stations[j];
+          b.face('metal',tint(dark,r(.908,1.087)),[at(x,v),at(u,v),at(u,z),at(x,z)]);
         }
-        b.box('flat',0x4e5143,0,-.028,1.459,.991,.087,.059);
-        b.box('metal',0x737967,0,.011,1.484,.334,.059,.078,61);
+        for(const x of [-.491,.491])for(let j=1;j<stations.length;j++){
+          const a=at(x,stations[j-1]),f=at(x,stations[j]);
+          b.beam('flat',tint(dark,.84),a,f,.028,.052,false);
+        }
+        for(let i=0;i<5;i++){
+          const xx=(i-2)*.173;
+          const rail=[.103,.38,.776,1.125,1.358];
+          const q=z=>{const p=at(xx,z);p[1]+=.024;return p;};
+          const tone=tint(0x555a50,r(.88,1.07));
+          for(let k=1;k<rail.length;k++)b.beam('flat',tone,q(rail[k-1]),q(rail[k]),.057,.029,false);
+        }
+        b.box('flat',0x373c35,0,-.013,1.463,.978,.086,.059);
+        b.beam('flat',0x303530,[-.14,.043,1.469],[-.124,.068,1.533],.031,.033);
+        b.beam('flat',0x303530,[.14,.043,1.469],[.121,.068,1.533],.031,.033);
+        b.tube('flat',0x45483d,[-.126,.067,1.533],[.124,.067,1.533],.019,.019,7,true);
       },pitch);
     }
     // Vines grow up from a gap between the lids, not through the steel body.
@@ -107,6 +135,11 @@ function lamp(b,r,x,z,yaw,h=4.46,lean=.15,ground=.074){
   b.at(x,ground,z,yaw,()=>{
     b.decal(0,0,.018,0,.991,.911);
     b.box('metal',iron,0,.052,0,.403,.105,.405);
+    for(const s of [-1,1])for(const q of [-1,1]){
+      const x=s*.133,z=q*.133;
+      b.tube('metal',0x7e7460,[x,.101,z],[x,.123,z],.024,.021,6,true);
+      b.tube('metal',0x686452,[x,.122,z],[x,.131,z],.013,.011,5,true);
+    }
     b.tube('metal',0x555348,[0,.081,0],[0,.641,0],.153,.111,10);
     b.tube('metal',0x595448,[0,.631,0],[0,.709,0],.135,.121,10);
     b.tube('metal',trunk,[0,.664,0],[lean,h,0],.092,.056,10);
@@ -144,7 +177,11 @@ function hydrant(b,x,z){
     for(const [y,r] of [[.055,.186],[.252,.155],[.676,.173]]){
       b.tube('metal',tint(red,.71),[0,y-.029,0],[0,y+.031,0],r,r,10);
     }
-    b.oval('metal',red,0,.721,0,.146,.139,.149,10,5);
+    b.oval('metal',red,0,.721,0,.146,.139,.149,12,6);
+    for(let i=0;i<6;i++){
+      const a=i/6*TAU,x=.131*Math.cos(a),z=.131*Math.sin(a);
+      b.tube('metal',tint(red,.75),[x,.681,z],[x,.723,z],.017,.015,5,true);
+    }
     b.tube('metal',cap,[0,.846,0],[0,.881,0],.046,.044,6);
     for(const side of [-1,1]){
       b.tube('metal',red,[side*.089,.456,0],[side*.217,.456,0],.091,.084,9);
@@ -197,6 +234,7 @@ export function furniture(b){
     lamp(b,r,-5.484,-5.437,-.35,4.24,.314,.03);
     hydrant(b,5.876,19.671);
     crossing(b,5.386,.517);
+    streetClutter(b);
     // Grass survives in the tyre ruts but leaves an open ribbon of pavement.
     b.grass(-2.282,.021,25.886,1.827,1.431,.321,1.43);
     b.grass(-1.681,.018,22.129,1.698,3.052,.357,1.427);

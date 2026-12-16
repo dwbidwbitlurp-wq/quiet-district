@@ -78,31 +78,35 @@ fields.brick = {
   w:1024,h:768,bump:3.3,quality:90,
   sample(u,v,x,y) {
     const fine=rand(x,y), mid=fbm(u,v,41,26,4,73), low=fbm(u,v,5,5,6);
-    const ox=.004*(fbm(u,v,14,9,6,82,.61)-.5)+.00085*(fine-.5);
-    const oy=.005*(fbm(u,v,4,13,6,11,.48)-.5)+.0011*(fine-.5)+.0014*(mid-.5);
+    const ox=.0040*(fbm(u,v,14,9,6,82,.61)-.5)+.00071*(fine-.5);
+    const oy=.0051*(fbm(u,v,4,13,6,11,.48)-.5)+.00091*(fine-.5)+.0014*(mid-.5);
     const sy=(v+oy)*24, row=mod(Math.floor(sy),24), ix=(u+ox)*10+(row%2)*.5+(rand(row,4,20)-.5)*.117;
     const col=mod(Math.floor(ix),10),a=frac(ix), b=frac(sy);
     const mortar=Math.min(Math.min(a,1-a)*3.25,Math.min(b,1-b));
     const flaw=fbm(u,v,88,62,3,16),chip= .035*smooth(.55,.74,flaw)+.025*smooth(.6,.81,mid);
-    const edge=smooth(.060+chip,.017,mortar);
-    const bevel=smooth(.115+chip,.045,mortar);
+    const edge=smooth(.064+chip,.026,mortar);
+    const bevel=smooth(.128+chip,.050,mortar);
     const hue=rand(col,row,9),s=rand(col,row,77),split=rand(col,row,91);
     const stains=fbm(u,v,23,3,4,19,.63),stripe=fbm(u,v,130,9,3,24,.6);
-    const damp=.65*smooth(.45,.69,stains+stripe*.085-.04+.32*(low-.5))+.28*smooth(.57,.74,mid);
-    const chalk=smooth(.48,.71,fbm(u,v,6,5,5,96)+.32*(flaw-.5)+.08*(fine-.5));
-    const irr=(fine-.5)*32+(flaw-.5)*42+(mid-.5)*78+(low-.5)*39;
-    const base=grad([153,91,54],[210,160,103],hue);
-    let rgb=add(base,(s-.5)*41+irr);
-    // Lime bloom, disintegrated edges and dark bedding seams
-    rgb=grad(rgb,add([205,187,154],irr),chalk*.4);
-    rgb=grad(rgb,add([143,125,101],irr),bevel*.42);
-    rgb=grad(rgb,add([172,159,131],irr),edge*.89);
-    const bottom=smooth(.88,.947,b)*(1-edge);
-    const top=smooth(.13,.04,b)*(1-edge);
+    const damp=.63*smooth(.45,.69,stains+stripe*.085-.04+.32*(low-.5))+.28*smooth(.57,.74,mid);
+    const salts=fbm(u,v,6,5,5,96)+.32*(flaw-.5)+.08*(fine-.5);
+    const chalk=smooth(.465,.725,salts);
+    const pore=smooth(.74,.867,flaw+.093*(fine-.5));
+    const kiln=smooth(.03,.87,hue);
+    const irr=(fine-.5)*17+(flaw-.5)*32+(mid-.5)*52+(low-.5)*24;
+    let rgb=add(grad([142,84,59],[207,150,108],kiln),(s-.5)*33+irr);
+    // Lime bloom sits on the face, fresh bedding is granular and the
+    // old bevel retains the kiln-fired edge. Each remains legible at mips.
+    rgb=grad(rgb,add([197,178,142],irr),chalk*.42);
+    rgb=grad(rgb,add([162,133,109],irr),bevel*.44);
+    const jointTone=grad([126,119,102],[187,177,153],smooth(.23,.72,stains+low*.07));
+    rgb=grad(rgb,add(jointTone,irr*.84),edge*.98);
+    const undercut=smooth(.894,.978,b)*(1-edge);
+    const catchLight=smooth(.103,.035,b)*(1-edge);
     const mark=(a*.76 + .13+.17*(split-.5) +.27*(mid-.5));
-    const fiss=split>.78 ? smooth(.029,.008,Math.abs(b-mark))*smooth(.19,.04,Math.abs(a-.47))*smooth(.42,.6,flaw):0;
-    rgb=add(rgb,9*top-37*bottom-23*bevel-34*damp-49*fiss);
-    const h=.5+.17*(mid-.5)+.205*(flaw-.5)+.09*(s-.5)-.27*edge-.11*bevel-.17*fiss+.03*fine;
+    const fiss=split>.78 ? smooth(.031,.008,Math.abs(b-mark))*smooth(.231,.05,Math.abs(a-.47))*smooth(.42,.60,flaw):0;
+    rgb=add(rgb,13*catchLight-33*undercut-19*bevel-36*damp-44*fiss-24*pore*(1-edge));
+    const h=.55+.125*(mid-.5)+.147*(flaw-.5)+.047*(s-.5)-.31*edge-.10*bevel-.17*fiss-.053*pore+.018*fine;
     return [...rgb,h];
   }
 };
@@ -111,28 +115,42 @@ fields.lime = {
   w:1024,h:768,bump:0,quality:88,
   sample(u,v,x,y) {
     const [r,g,b]=fields.brick.sample(u,v,x,y);
-    const grain=rand(x,y,551)-.5;
-    const white=fbm(u,v,6,5,6,329)+.16*grain;
-    const wash=smooth(.15,.83,white)*.44;
+    const dust=rand(x,y,551)-.5;
+    const stone=fbm(u,v,5,5,6,329,.61),mottle=fbm(u,v,32,28,5,719,.55);
+    const wash=fbm(u,v,8,5,5,331)+.36*(mottle-.5)+.04*dust+.27*(stone-.5);
+    const lost=smooth(.38,.57,wash);
+    const loose=smooth(.046,.011,Math.abs(wash-.433));
+    const seep=smooth(.50,.73,fbm(u,v,41,6,4,403)+.44*(stone-.5)+.31*(mottle-.5));
     const luma=r*.36+g*.51+b*.13;
-    const base=add([r*.64+luma*.36+37,g*.6+luma*.4+31,b*.67+luma*.33+21],grain*8);
-    return [...grad(base,add([219,194,163],(luma-132)*.72),wash),0];
+    const clay=add([r*.76+luma*.24+24,g*.73+luma*.27+20,b*.77+luma*.23+14],dust*7);
+    const pale=add([202,188,166],(luma-137)*.58+18*(stone-.5)+16*(mottle-.5));
+    // The thin lime coat is mostly absorbed in the porous facing. Keep
+    // opening edges visible without turning the wall into bright camouflage.
+    let rgb=grad(pale,clay,.19+lost*.54);
+    rgb=grad(rgb,add([171,157,127],(luma-134)*.42),seep*.26);
+    rgb=add(rgb,loose*6-seep*(6+9*lost));
+    return [...rgb,0];
   }
 };
 fields.render = {
   w:768,h:768,bump:1.75,quality:88,
   sample(u,v,x,y) {
-    const gritty=rand(x,y,12),mid=fbm(u,v,19,19,6,17),wash=fbm(u,v,7,7,5,32),micro=fbm(u,v,103,103,3,22);
+    const fine=rand(x,y,12),mid=fbm(u,v,19,19,6,17),wash=fbm(u,v,7,7,5,32),micro=fbm(u,v,103,103,3,22);
     const water=fbm(u,v,31,3,6,74),drip=fbm(u,v,100,6,3,26);
-    const strain=smooth(.52,.72,water+.33*(drip-.5)+.35*(wash-.5));
-    const spots=smooth(.55,.75,fbm(u,v,9,11,6,59)+.12*(gritty-.5)+.32*(mid-.5));
-    const pit=smooth(.68,.74,micro+(gritty-.5)*.16);
-    const rot=smooth(.61,.72,wash+(gritty-.5)*.12+(mid-.5)*.67+(micro-.5)*.15);
-    const chips=cells(u+.021*mid,v-.017*mid,6,6,64);
-    const crack=smooth(.031,.01,chips.edge)*smooth(.42,.64,water);
-    const tone=231+(gritty-.5)*29+(wash-.5)*38+(mid-.5)*47+(micro-.5)*39-24*spots-43*strain-34*pit-65*rot-59*crack;
-    const rgb=[tone,tone-4-3*rot,tone-10-10*spots];
-    return [...rgb,.12*wash+.20*mid+.18*micro+.064*gritty-.21*pit-.32*rot-.18*crack];
+    const strain=smooth(.50,.75,water+.38*(drip-.5)+.35*(wash-.5));
+    const runoff=smooth(.61,.71,fbm(u,v,65,4,4,921)+.49*(water-.5)+.34*(mid-.5));
+    const rot=smooth(.61,.72,wash+(fine-.5)*.09+(mid-.5)*.67+(micro-.5)*.15);
+    const pit=smooth(.67,.81,micro+(fine-.5)*.19);
+    const plate=cells(u+.022*(mid-.5),v-.024*(mid-.5),6,6,64);
+    const substrate=fbm(u,v,8,8,6,331,.61)+.41*(mid-.5)+.14*(micro-.5)+.03*(fine-.5);
+    const loss=smooth(.608,.641,substrate);
+    const lip=smooth(.018,.006,Math.abs(substrate-.602))*(1-loss);
+    const crack=smooth(.021,.006,plate.edge)*smooth(.49,.70,water+.34*(wash-.5));
+    const deposits=smooth(.46,.725,micro*.28+wash*.52+mid*.2)*(.25+.75*rot);
+    const tone=223+(fine-.5)*13+(wash-.5)*35+(mid-.5)*34+(micro-.5)*25-27*strain-37*runoff-29*pit-30*rot-47*crack+12*lip;
+    let rgb=grad([tone+4,tone+1,tone-4],[tone*.80,tone*.785,tone*.731],loss*.87);
+    rgb=grad(rgb,[207,207,189],deposits*.42);
+    return [...rgb,.12*wash+.20*mid+.129*micro+.031*fine-.14*pit-.16*rot-.19*crack-.20*loss+.040*lip];
   }
 };
 fields.metal = {
@@ -149,34 +167,38 @@ fields.metal = {
     return [...add(paint,-28*lip-33*smooth(.65,.85,crust)),0];
   }
 };
-fields.auto = {
-  w:768,h:512,bump:0,quality:88,
-  sample(u,v,x,y) {
-    const s=fbm(u,v,82,5,5),h=fbm(u,v,5,3,6,93,.7),b=fbm(u,v,25,22,4,17,.57),g=rand(x,y,48);
-    const gloss=smooth(.5,.71,s+.44*(h-.5));
-    const silt=smooth(.52,.75,h+(b-.5)*.37);
-    const c=239+(s-.5)*31+(g-.5)*35+(h-.5)*72+(b-.5)*53-23*gloss-51*silt;
-    const corrosion=smooth(.63,.677,fbm(u,v,16,11,6,67,.63)+(h-.5)*.35+(b-.5)*.37+(g-.5)*.11);
-    const base=grad([c,c-7*silt,c-11*silt],[151+65*(b-.5),88+38*(g-.5),51+23*(g-.5)],corrosion);
-    return [...base,0];
-  }
-};
-fields.enamel = {
-  w:768,h:512,bump:1.04,quality:88,
-  sample(u,v,x,y) {
-    const grime=fbm(u,v,31,9,6,761), flow=fbm(u,v,170,7,5,990);
-    const wash=fbm(u,v,4,4,6,283),fleck=rand(x,y,31),dirt=rand(x,y,55);
-    const haze=smooth(.398,.716,wash+(grime-.5)*.49+(flow-.5)*.29);
-    const powder=fbm(u,v,113,59,3,548),oxide=fbm(u,v,13,9,6,69,.673);
-    const chip=oxide+(grime-.5)*.214+(wash-.5)*.293+(fleck-.5)*.079+(powder-.5)*.137;
-    const cut=smooth(.665,.698,chip);
-    const rim=smooth(.029,.002,Math.abs(chip-.662));
-    const light=238-37*haze-19*rim+(grime-.5)*49+(flow-.5)*38+(dirt-.5)*25+(powder-.5)*32;
-    let c=grad([light-1,light,light+3],[light,light-6,light-12],haze);
-    c=grad(c,add([142,93,61],(oxide-.65)*91+(powder-.5)*72),cut);
-    return [...c,.14*powder+.053*flow+.05*dirt-.251*cut-.093*rim];
-  }
-};
+// Paint in strata rather than mixing a single brown paint with a grey one.
+// A rain-worn fleck can pass through chalked clearcoat, primer and dark
+// undercut metal before it reaches the granular earth-coloured oxide.
+function carPaint(u,v,x,y,age) {
+  const chalk=fbm(u,v,5,4,6,283,.61),spotted=fbm(u,v,19,21,5,17,.59);
+  const sway=.0023*Math.sin(v*Math.PI*10+u*Math.PI*14);
+  const rivulet=fbm(u+sway,v,108,7,4,990,.58),drain=fbm(u+sway,v,57,5,5,761,.67);
+  const grit=rand(x,y,48)-.5,pore=fbm(u,v,123,82,3,548,.55)-.5;
+  const dry=smooth(.392,.716,chalk+.24*(spotted-.5)+.28*(rivulet-.5));
+  const wet=smooth(.508,.784,drain+.33*(chalk-.5)+.25*(rivulet-.5));
+  const shifts=fbm(u+.111*age,v+.233*age,18,14,5,67,.64);
+  const threshold=blend(.729,.611,age);
+  const crust=shifts+.278*(spotted-.5)+.229*(chalk-.5)+.17*(drain-.5)+.094*pore+.069*grit;
+  const peeled=smooth(threshold,threshold+.036,crust);
+  const primer=smooth(threshold-.035,threshold+.004,crust)*(1-peeled);
+  const rim=smooth(.025,.003,Math.abs(crust-threshold-.021))*(1-.88*smooth(.76,1,peeled));
+  const trace=smooth(.019,.006,Math.abs(frac((u+v*.061)*159)-.5))*
+    smooth(.57,.74,fbm(u,v,35,13,4,329,.62))*(.43+.57*dry);
+  const pit=smooth(.097,.205,pore+grit*.18)*(.19+.81*peeled);
+  const surface=245-25*dry-40*wet-11*age+27*(spotted-.5)+14*(rivulet-.5)+17*grit+13*pore;
+  const nickel=add([168,160,139],(rivulet-.5)*43+grit*31);
+  const oxide=grad(add([91,53,35],32*pore),add([175,109,66],grit*30),
+    smooth(.348,.66,spotted-.51*pore+grit*.22));
+  let rgb=[surface,surface-3.5*wet+1.5,surface-9*wet+3.1*dry];
+  rgb=grad(rgb,nickel,primer*.74);
+  rgb=grad(rgb,oxide,peeled);
+  rgb=add(rgb,21*trace-19*rim-21*pit);
+  const height=.14*pore+.036*grit+.035*(rivulet-.5)-.196*peeled-.072*rim-.11*pit-.021*trace;
+  return [...rgb,height];
+}
+fields.auto = {w:768,h:512,bump:0,quality:88,sample:(u,v,x,y)=>carPaint(u,v,x,y,.91)};
+fields.enamel = {w:768,h:512,bump:1.28,quality:89,sample:(u,v,x,y)=>carPaint(u,v,x,y,.21)};
 fields.tread = {
   w:384,h:192,bump:1.79,quality:86,
   sample(u,v,x,y) {

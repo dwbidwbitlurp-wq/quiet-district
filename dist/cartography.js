@@ -19,6 +19,7 @@ const GLYPHS={
   walks:'<path d="M12 21S5.7 14.7 5.7 9a6.3 6.3 0 1 1 12.6 0C18.3 14.7 12 21 12 21Z"/><circle cx="12" cy="9" r="2.1"/>',
   zoom:'<circle cx="10.5" cy="10.5" r="6.9"/><path d="M15.5 15.5 21 21M7.4 10.5h6.2"/><path class="qd-plus" d="M10.5 7.4v6.2"/>',
   locate:'<circle cx="12" cy="12" r="7.5"/><path d="M12 1v5M12 18v5M1 12h5m12 0h5"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/>',
+  fit:'<path d="M8 3H3v5m13-5h5v5M8 21H3v-5m13 5h5v-5M7 16h6a3 3 0 0 0 0-6h-2"/><circle cx="7" cy="16" r="1.7"/><path d="m13 7-3 3 3 3"/>',
   close:'<path d="M5 5l14 14m0-14L5 19"/>',
   check:'<path d="m4 12.5 5.1 5.2L20 6.2"/>',
   guide:'<circle cx="5" cy="18" r="2"/><path d="M7 18h10.75a3.25 3.25 0 0 0 0-6.5H7a3 3 0 0 1 0-6h10m-3.1-3.1L17 5.5l-3.1 3.1"/>',
@@ -67,6 +68,17 @@ export function routeCaption(route) {
   const dir=DIRECTIONS[(Math.round(a*4/Math.PI)+8)%8];
   return meters+' м · Сначала на '+dir;
 }
+export function nearestUnfound(items,routeFor) {
+  let best=null,metres=Infinity;
+  for(const item of items||[]){
+    if(item.found||item.walkTo)continue;
+    const path=routeFor(item);
+    if(!path?.length)continue;
+    const distance=routeLength(path);
+    if(Number.isFinite(distance)&&distance<metres){best=item;metres=distance;}
+  }
+  return best?{item:best,metres}:null;
+}
 const cssHref=new URL('./journal.css',import.meta.url).href;
 function addStyle() {
   if(!document.getElementById('qd-journal-style')) {
@@ -85,15 +97,18 @@ export function createMap(ctx,{onClose,onGuide}={}) {
     '<div class="qd-book">',
     '<section class="qd-atlas" aria-label="Схема района">',
     '<div class="qd-lens"><button type="button" class="qd-zoom"></button>',
-    '<button type="button" class="qd-locate" hidden></button></div>',
+    '<button type="button" class="qd-locate" hidden></button>',
+    '<button type="button" class="qd-fit" aria-label="Показать весь путь" title="Показать весь путь" aria-pressed="false" hidden></button></div>',
+    '<div class="qd-cardinal" aria-label="Север"><span>С</span><svg viewBox="0 0 16 24" aria-hidden="true"><path d="M8 1 14 20 8 15 2 20Z"/></svg></div>',
     '<svg class="qd-plan" viewBox="-35 -73 70 114" aria-hidden="true" focusable="false">',
     '<g class="qd-plan-base"></g><g class="qd-plan-routes"></g></svg>',
-    '<div class="qd-key"><span class="qd-here">Вы здесь</span><span class="qd-key-trail">Маршрут</span></div>',
+    '<div class="qd-key"><span class="qd-here">Вы здесь</span><span class="qd-key-trail">Маршрут</span><span class="qd-map-scale" aria-hidden="true"></span></div>',
     '</section>',
     '<section class="qd-log">',
     '<header class="qd-title-row"><h2 id="qd-journal-heading">Полевой журнал</h2>',
     '<button type="button" class="qd-log-close" aria-label="Закрыть журнал" autofocus></button></header>',
     '<div class="qd-context"><span class="qd-area"></span><span class="qd-count"></span></div>',
+    '<button type="button" class="qd-nearest" hidden></button>',
     '<div class="qd-places" role="group" aria-label="Места"></div>',
     '<article class="qd-entry" aria-live="polite" aria-atomic="true">',
     '<h3></h3><p class="qd-fragment"></p><p class="qd-note"></p><p class="qd-directions"></p></article>',
@@ -118,13 +133,26 @@ export function createMap(ctx,{onClose,onGuide}={}) {
   let index=null, selection=null, routeFinder=null, active=false, position=null, yaw=0;
   let previousFocus=null, lastCount=-1, disposed=false;
   const itemButtons=new Map();
-  const zoom=find('.qd-zoom'),locate=find('.qd-locate');
-  zoom.append(icon('zoom'));locate.append(icon('locate'));
-  const viewer=createViewport({plan:find('.qd-plan'),zoom,locate,position:()=>position});
+  const paths=new Map();
+  const zoom=find('.qd-zoom'),locate=find('.qd-locate'),fit=find('.qd-fit');
+  const scaleBar=find('.qd-map-scale'),nearestButton=find('.qd-nearest');
+  zoom.append(icon('zoom'));locate.append(icon('locate'));fit.append(icon('fit'));
+  let nearest=null,currentRoute=null;
+  const viewer=createViewport({plan:find('.qd-plan'),zoom,locate,position:()=>position,
+    onScale(px){
+      const metres=px>=5?5:px>=2.4?10:20;
+      scaleBar.textContent=metres+' м';
+      scaleBar.style.setProperty('--qd-scale',Math.round(px*metres)+'px');
+    }});
+  function routeFor(item){
+    if(!paths.has(item.id))paths.set(item.id,routeFinder?.search(position,item)??null);
+    return paths.get(item.id);
+  }
+  function syncFit(){fit.setAttribute('aria-pressed',String(viewer.routeShown));}
   function draw() {
     const item=index.locations.find(c=>c.id===selection);
     if(!item)return;
-    const route=routeFinder?.search(position,item);
+    const route=currentRoute=routeFor(item);
     for(const [id,b] of itemButtons)b.setAttribute('aria-pressed',String(id===selection));
     const markerInk=index.locations.map((c,i)=>marker(c.x,c.z,i,c.id===selection,c.found,c.walkTo)).join('');
     overlay.innerHTML=trail(route)+markerInk+bearing(position,yaw);
@@ -135,6 +163,10 @@ export function createMap(ctx,{onClose,onGuide}={}) {
     note.textContent=item.found&&item.note?item.note:'';
     instructions.textContent=routeCaption(route);
     keyTrail.hidden=!route||route.length<2;
+    fit.hidden=!route||route.length<2;
+    if(viewer.routeShown)viewer.showRoute(fit.hidden?null:route);
+    syncFit();
+    nearestButton.hidden=!nearest||nearest.item.id===selection;
     const guiding=ctx.activeGuide===item.id;
     guide.hidden=!onGuide||(!guiding&&(!route?.length||routeLength(route)<1));
     if(!guide.hidden){
@@ -155,6 +187,14 @@ export function createMap(ctx,{onClose,onGuide}={}) {
     if(index.count!==lastCount&&!ctx.activeGuide)index=journalState(ctx);
     selection=index.focus?.id;lastCount=index.count;
     routeFinder=districtNavigator(ctx);
+    paths.clear();
+    nearest=nearestUnfound(index.items,routeFor);
+    if(nearest){
+      const metres=Math.ceil(nearest.metres);
+      nearestButton.replaceChildren(icon('walks'),el('span','',
+        'Ближайшая цель · '+(metres<2?'рядом':metres+' м')));
+      nearestButton.setAttribute('aria-label','Ближайшая цель: '+nearest.item.area);
+    }
     line.textContent=areaAt(position.x,position.z);
     counter.textContent='Находки: '+index.count+' из '+index.total;
     walks.open=false;walks.hidden=!index.walks.length;
@@ -192,6 +232,7 @@ export function createMap(ctx,{onClose,onGuide}={}) {
     active=true;
     if(typeof dialog.showModal==='function')dialog.showModal();
     else dialog.setAttribute('open','');
+    viewer.refresh();
     closeButton.focus({preventScroll:true});
   }
   function close(source='programmatic'){
@@ -200,7 +241,7 @@ export function createMap(ctx,{onClose,onGuide}={}) {
     if(dialog.open&&typeof dialog.close==='function')dialog.close();
     else dialog.removeAttribute('open');
     if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});
-    previousFocus=null;routeFinder=null;index=null;
+    previousFocus=null;routeFinder=null;index=null;nearest=null;currentRoute=null;paths.clear();
     onClose?.({source});
   }
   function onKey(e) {
@@ -225,6 +266,16 @@ export function createMap(ctx,{onClose,onGuide}={}) {
   dialog.addEventListener('cancel',e=>{e.preventDefault();close('keyboard');});
   dialog.addEventListener('click',e=>{if(e.target===dialog)close('backdrop');});
   closeButton.addEventListener('click',()=>close('button'));
+  nearestButton.addEventListener('click',()=>{
+    if(!nearest||!active)return;
+    const id=nearest.item.id;
+    select(id);itemButtons.get(id)?.focus({preventScroll:true});
+  });
+  fit.addEventListener('click',()=>{
+    if(!active||!currentRoute)return;
+    viewer.showRoute(viewer.routeShown?null:currentRoute);syncFit();
+  });
+  for(const button of [zoom,locate])button.addEventListener('click',syncFit);
   for(const section of [walks,notes])section.addEventListener('toggle',()=>{
     if(section.open&&active)section.scrollIntoView({block:'nearest'});
   });

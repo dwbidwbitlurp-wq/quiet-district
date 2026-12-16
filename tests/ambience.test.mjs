@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {footing,makeSound,directionFor} from '../dist/atmosphere/sound.js';
+import {footing,makeSound,directionFor,shoreSound} from '../dist/atmosphere/sound.js';
 import {pathsAt} from '../dist/atmosphere/meadow.js';
 import {PATHS} from '../dist/street/layout.js';
 import {pondRatio,wetAt} from '../dist/street/terrain.js';
@@ -43,6 +43,17 @@ test('spatial sources pan with the view and cross gently through the centre',()=
   world.camera.matrixWorld={elements:[0,0,-1]};
   assert.ok(directionFor(world,0,21)>.9);
   assert.ok(Math.abs(directionFor(world,0,29.9,5))<.021);
+});
+
+test('water ambience follows the nearer bank and falls quiet in town',()=>{
+  const east=shoreSound(-3.13,-50.82),west=shoreSound(-23.1,-54.1);
+  assert.ok(east.level>.7&&west.level>.7);
+  assert.ok(east.x-west.x>5,'bank source should not stay at the same pond centre');
+  assert.equal(shoreSound(0,32).level,0);
+  for(let i=0;i<40;i++){
+    const a=shoreSound(-28+i*.5,-45),b=shoreSound(-27.9+i*.5,-45);
+    assert.ok(Math.hypot(a.x-b.x,a.z-b.z)<.3,'windward shoreline must crossfade continuously');
+  }
 });
 
 test('ripples follow alternating feet, even when muted, but skip a dry deck and reduced motion',()=>{
@@ -108,6 +119,7 @@ function audioDevice(){
     createBufferSource(){return this.node('sample',['playbackRate']);}
     createOscillator(){return this.node('oscillator',['frequency']);}
     createBiquadFilter(){return this.node('filter',['frequency','Q']);}
+    createDelay(){return this.node('delay',['delayTime']);}
     createGain(){return this.node('gain',['gain']);}
     createStereoPanner(){return this.node('pan',['pan']);}
     createDynamicsCompressor(){return this.node('compressor',['threshold','knee','ratio','attack','release']);}

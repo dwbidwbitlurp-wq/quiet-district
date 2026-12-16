@@ -128,12 +128,14 @@ export function buildInterface(ctx, action) {
     $('goal-progress').hidden=complete(ctx.found);
     $('hud-journal').setAttribute('aria-description', objective(ctx.found)+'. Находок: '+countClues(ctx.found)+' из 3.');
   }
-  let previousGuide='',previousMeters=-1,previousAngle=Infinity;
+  let previousGuide='',previousMeters=-1,previousAngle=Infinity,previousHint='';
   function showGuide(data){
     if(!data){
       if(previousGuide){
         $('hud-route').hidden=true;
-        previousGuide='';previousMeters=-1;previousAngle=Infinity;
+        const hint=$('route-hint');
+        if(hint){hint.textContent='';hint.hidden=true;}
+        previousGuide='';previousMeters=-1;previousAngle=Infinity;previousHint='';
       }
       return;
     }
@@ -146,6 +148,12 @@ export function buildInterface(ctx, action) {
     if(previousMeters!==data.meters){
       $('route-distance').textContent=data.meters>0?data.meters+' м':'Рядом';
       previousMeters=data.meters;
+    }
+    const hint=data.look?'Повернитесь к цели':data.turn&&data.turn<=9?'Поворот через '+data.turn+' м':'';
+    if(previousHint!==hint){
+      const el=$('route-hint');
+      if(el){el.textContent=hint;el.hidden=!hint;}
+      previousHint=hint;
     }
     if(Math.abs(data.angle-previousAngle)>.006){
       $('route-direction').style.transform='rotate('+data.angle+'rad)';

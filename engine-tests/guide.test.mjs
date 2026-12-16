@@ -2,11 +2,18 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {makeWorld} from '../tests/world.mjs';
 import {CLUES} from '../dist/engine/story.js';
-import {createGuide} from '../dist/engine/guide.js';
+import {createGuide,turnDistance} from '../dist/engine/guide.js';
 import {isFree,canInspect,moveDisk,clamp} from '../dist/engine/physics.js';
 import {journalState} from '../dist/cartography.js';
 
 const axis=(forward=0,turn=0)=>({right:0,turn,tilt:0,forward,run:false});
+test('upcoming turn skips straight sampled vertices, and says nothing on the final approach',()=>{
+  const path=[[0,0],[0,-3],[0,-6],[-4,-6],[-4,-10]].map(([x,z])=>({x,z}));
+  assert.equal(turnDistance({x:.1,z:-1},path,1),6);
+  assert.equal(turnDistance({x:0,z:-4.3},path,2),2);
+  assert.equal(turnDistance({x:-4,z:-7},path,4),null);
+  assert.equal(turnDistance({x:0,z:0},[{x:0,z:0},{x:0,z:-3},{x:0,z:-6}],1),null);
+});
 function walk(ctx,guide,entry,rate=24) {
   const p=ctx.player,dt=1/rate;
   const item=ctx.interactables.find(i=>i.id===entry.id);

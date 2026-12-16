@@ -9,6 +9,7 @@ import {createGuide} from './guide.js';
 import {openViewpoints} from './viewpoints.js';
 import {createPacer,frameLimit} from './cadence.js';
 import {createEncounter} from './encounter.js';
+import {createPickup} from './pickup.js';
 import {installObservations} from './observations.js';
 import {createLens} from './lens.js';
 import {prepareSurfaces} from './surfaces.js';
@@ -110,6 +111,7 @@ export async function boot({
     ui.showClue(entry);
     sound('clue');
     changeMode('clue');
+    pickup.start(entry);
   });
   progress(43,'Дом и часовня');
   await present();
@@ -118,6 +120,7 @@ export async function boot({
   await present();
   ctx.giraffe=await builders.wildlife(ctx);
   const encounter=createEncounter(ctx);
+  const pickup=createPickup(ctx,$('clue').querySelector('.field-note'));
   progress(67,'Трава и деревья');
   await present();
   await ctx.air.finishWorld?.();
@@ -203,6 +206,7 @@ export async function boot({
     sound('clue');
     save();
     changeMode('clue');
+    pickup.start(clue);
     return true;
   }
   const firstView=()=>camera.aspect<.79?{...ctx.spawn,z:ctx.spawn.z+1.35}:ctx.spawn;
@@ -230,6 +234,7 @@ export async function boot({
   }
   function changeMode(mode) {
     const prior=ctx.mode;
+    if(prior==='clue')pickup.cancel();
     if(mode==='play' && !running)running=true;
     if(prior==='play'&&mode!=='play')save();
     if(prior==='photo'&&mode!=='photo') {
@@ -351,6 +356,8 @@ export async function boot({
       player.syncCamera(settings);
     } else if(ctx.mode==='finale') {
       updateWorld(dt);
+    } else if(ctx.mode==='clue') {
+      pickup.update(dt);
     }
     prepareView(ctx,moving?dt:0);
     ctx.lens.render();
@@ -358,7 +365,8 @@ export async function boot({
   function frame(now){
     if(document.hidden||graphics?.paused){pacer.reset();requestAnimationFrame(frame);return;}
     const mode=ctx.mode;
-    const ticking=mode==='play'||(mode==='photo'&&input.photoTurning())||mode==='finale'||mode==='title';
+    const ticking=mode==='play'||(mode==='photo'&&input.photoTurning())||mode==='finale'||mode==='title'||
+      (mode==='clue'&&pickup.active);
     if(!ticking&&!dirty){pacer.reset();requestAnimationFrame(frame);return;}
     const ms=pacer.step(now,frameLimit(ctx),forceDraw||!ticking);
     if(ms>0){

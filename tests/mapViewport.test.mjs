@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {atlasFrame,atlasDrag,createViewport} from '../dist/mapViewport.js';
+import {atlasFrame,atlasRouteFrame,atlasDrag,createViewport} from '../dist/mapViewport.js';
 import {surveyBase} from '../dist/mapInk.js';
 import {FOOTBRIDGE} from '../dist/street/footbridge.js';
 import {CLUES} from '../dist/engine/story.js';
@@ -36,6 +36,21 @@ test('screen drag moves the underlying paper exactly, even with letterboxing',()
     close((p.x-x-width/2)*frame.scale,-32);
     close((p.z-z-height/2)*frame.scale,71);
   }
+});
+
+test('route fit shows both ends and bends beneath the floating toolbar in narrow and wide layouts',()=>{
+  const route=[{x:-25,z:31},{x:22,z:20},{x:27,z:-8},{x:-21,z:-62}];
+  for(const [w,h] of screens){
+    const header=58;
+    const {box:[x,z,width,height],scale}=atlasRouteFrame(w,h,route,header);
+    close(width*scale,w);close(height*scale,h);
+    for(const point of route){
+      assert.ok((point.x-x)*scale>=10&&(x+width-point.x)*scale>=10);
+      assert.ok((point.z-z)*scale>=header&&(z+height-point.z)*scale>=10);
+    }
+  }
+  assert.deepEqual(atlasRouteFrame(0,0,route),atlasFrame(0,0));
+  assert.deepEqual(atlasRouteFrame(300,300,[]),atlasFrame(300,300));
 });
 
 class Control extends EventTarget {
@@ -82,6 +97,11 @@ test('detail map respects normal taps, swallows post-drag clicks, resets and kee
     assert.ok(box()[1]<street[1]-16);
     assert.ok(!zoom.fire('keydown',{key:'Escape'}).defaultPrevented);
     locate.fire('click');assert.deepEqual(box(),street);
+    view.showRoute([{x:0,z:30},{x:-9,z:-42}]);assert.equal(view.routeShown,true);
+    assert.ok(box().at(3)>65);
+    zoom.fire('click');assert.equal(view.routeShown,false);
+    assert.deepEqual(box(),[-35,-73,70,114]);
+    zoom.fire('click');
     view.focus({x:6,z:-48});assert.ok(box()[1]<-60);
     plan.width=239;plan.height=285;adjust();assert.ok(box()[1]<-60);
     locate.fire('keydown',{key:'Home'});close(box()[1]+box()[3],41);

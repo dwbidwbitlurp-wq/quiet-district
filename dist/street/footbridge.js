@@ -13,7 +13,7 @@ export const FOOTBRIDGE=Object.freeze({
 const {x,z,yaw,half,span,curb}=FOOTBRIDGE;
 const deck=q=>.031+.649*Math.cos(Math.min(1,Math.abs(q)/half)*PI*.5)**2;
 const arch=q=>-.058+.528*Math.sqrt(Math.max(0,1-(q/span)**2));
-const stone=[0xa19679,0xc0ad87,0xccc09e,0xaea385,0xb7ac94,0x918871];
+const stone=[0x8e8a77,0xa59a7d,0xb9ae94,0xa29b87,0xada58e,0x8a8273];
 const placed=(u,q)=>localToWorld(u,q,x,z,yaw);
 const c=Math.cos(yaw),s=Math.sin(yaw);
 function walkable(b){
@@ -66,6 +66,14 @@ function causeway(b,r){
       const flank=(pts)=>side>0?pts:pts.reverse();
       const p=1.233*side;
       b.face('stone',stoneAt(),flank([[p,hf,f],[p,ha,a],[p,ya,a],[p,yf,f]]));
+      // The walls stay dark where the inlet wets them; the high curve has
+      // dried unevenly. Keep this on the cut stone, not the walking surface.
+      if(!inner && Math.min(ya,yf)>.022){
+        const wet=p+side*.006,topA=Math.min(ya-.008,.075+.036*Math.sin(i*1.98+side));
+        const topF=Math.min(yf-.008,.075+.036*Math.sin((i+1)*1.98+side));
+        b.face('stone',[0x515543,0x4f5241,0x737061,0x796f5c],
+          flank([[wet,hf+.004,f],[wet,ha+.004,a],[wet,topA,a],[wet,topF,f]]));
+      }
       if(inner){
         // Wedge-shaped voussoirs follow the arched underside, interrupted by
         // a single pale keystone rather than a straight decorative stripe.
@@ -83,9 +91,9 @@ function causeway(b,r){
         b.at(dx,.5*(high+(ya+yf)*.5),mid,0,()=>{
           b.box('stone',tint(stoneAt(),r(.824,1.091)),0,-.029,0,.203,high-(ya+yf)*.5+.051,len+.002,31);
         },-dip);
-        b.at(dx,high,mid,0,()=>{
+      b.at(dx,high,mid,0,()=>{
           coping(b,tint(stoneAt(),r(.93,1.152)),.276,len-.009,.0515,.013,.091);
-          if(i%5===1)b.floor('stain',0xffeba1,0,.057,0,.241,.287,tile(11));
+          if(i%5===1)b.floor('stain',0xc8ce9a,0,.057,0,.241,.287,tile(11));
         },-Math.atan((y1-y0)/depth));
       });
     }
@@ -142,6 +150,18 @@ function causeway(b,r){
         b.at(0,0,0,wear(-PI,PI),()=>b.floor('marks',0xdabe8a,0,0,0,radius,radius,tile(wear.pick([1,2]))));
       },-slope);
     }
+  }
+  // Shallow humic patches collect at joints and in the broken curb's lee.
+  // The actual bridge profile and its collision margins stay unchanged.
+  const age=rng(214367);
+  for(let i=0;i<20;i++){
+    const q=age(-half+.23,half-.23),u=age.sign()*age(.71,1.014);
+    const slope=Math.atan((deck(q+.049)-deck(q-.049))/.098);
+    b.at(u,deck(q)+.012,q,0,()=>{
+      const shade=age.pick([0xa3b177,0xb6b593,0x868e71]);
+      b.at(0,0,0,age(-.37,.37),()=>b.floor('stain',shade,0,0,0,
+        age(.13,.25),age(.11,.38),tile(age.pick([6,7,10,11,15]))));
+    },-slope);
   }
   b.decal(1,0,.022,0,3.86,3.587);
   b.decal(2,0,.023,0,3.407,2.973);

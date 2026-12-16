@@ -1,5 +1,8 @@
 import {random, clamp, TAU, mix, hash, smooth} from './math.js';
 import {SPRITE as P} from './atlas.js';
+import {growIvy} from './climbers.js';
+import {makeUnderstory} from './understory.js';
+import {isFree, PLAYER_RADIUS} from '../engine/physics.js';
 
 // Trunks follow the old street's pavement and the surviving edges of the park.
 // A gap over the path at (4,-39) frames the clearing when approached from town.
@@ -29,9 +32,37 @@ const trees = [
 export function makeGroves(ctx,paint,wood) {
   const count={trees:0,bushes:0,ivy:0,branches:0};
   const colliders=[];
+  const understory=makeUnderstory();
   const obstacles=ctx.colliders??=[];
   const card=paint.card;
   function branch(...args){count.branches++;wood.branch(...args);}
+  // Branches that render as solid tubes must lie in an existing collision
+  // volume at player height. Low flexible shoots and leaf clusters remain
+  // soft foliage; no new hull can close a doorway or rearrange the route.
+  const collisionCtx={bounds:ctx.bounds,colliders:obstacles};
+  function supportedBranch(path,...args){
+    let run=[];
+    const submit=()=>{
+      if(run.length>1)branch(run,...args);
+      run=[];
+    };
+    for(let i=1;i<path.length;i++){
+      const p=path[i-1],q=path[i];
+      const count=Math.ceil(Math.hypot(q[0]-p[0],q[1]-p[1],q[2]-p[2])/.13);
+      let safe=true;
+      for(let j=0;j<=count;j++) {
+        const f=j/Math.max(1,count),x=mix(p[0],q[0],f),z=mix(p[2],q[2],f);
+        const y=mix(p[1],q[1],f)-(ctx.groundHeight?.(x,z)||0);
+        const r=.03+Math.max(p[3],q[3]);
+        if(y<.75-r||y>1.82+r)continue;
+        if(isFree(x,z,collisionCtx,PLAYER_RADIUS-r)){safe=false;break;}
+      }
+      if(!safe){submit();continue;}
+      if(!run.length)run.push(p);
+      run.push(q);
+    }
+    submit();
+  }
   const blocked=(x,z,r)=>obstacles.some(w=>
     w.enabled!==false && w.minX<=x+r&&w.maxX>=x-r&&w.minZ<=z+r&&w.maxZ>=z-r);
   function tree(x,z,h,r,lean=0,y=0,mode='hero') {
@@ -47,6 +78,7 @@ export function makeGroves(ctx,paint,wood) {
     }
     count.trees++;
     const twistX=lean ||a(-.092,.092)*h, twistZ=a(-.075,.075)*h;
+    if(!far)understory.add(x+.55*twistX,z+.68*twistZ,r,willow?.65:.92);
     const trunk=[
       [x,y-.054,z,rad*1.52],
       [x+rad*.09,y+.40,z+rad*.11,rad*1.05],
@@ -64,19 +96,20 @@ export function makeGroves(ctx,paint,wood) {
       }
       return trunk[trunk.length-1];
     }
-    const tint=willow?[1.21,1.41,1.06]:pale?[1.1,1.29,1.15]:
+    const tint=willow?[.97,1.08,1.12]:pale?[1.05,1.18,1.12]:
       rand()<.48?[1,1,.86]:[1.15,1.06,.87];
-    const bright=pale?1.52:willow?1.92:a(.83,1.41)*(mode==='shaded'?.32:1);
+    const bright=pale?1.39:willow?1.43:a(.83,1.39)*(mode==='shaded'?.32:1);
     const type=rand()<.5?P.lime:P.oak;
-    branch(trunk,far?5:12,pale?1.73:a(.74,1.17),.082);
+    branch(trunk,far?5:14,pale?1.57:a(.74,1.17),.117);
     if(!far)for(let i=0;i<5;i++){
       const angle=i*TAU/5+a(-.23,.23),dx=Math.cos(angle)*rad,dz=Math.sin(angle)*rad;
       const len=a(2.27,4.79);
       branch([
         [x+dx*.42,y+rad*1.49,z+dz*.42,rad*.64],
-        [x+dx*1.47,y+.035,z+dz*1.47,rad*.54],
-        [x+dx*len,y-.02,z+dz*len,rad*.08]
-      ],5,.8,.052,2);
+        [x+dx*1.30,y+rad*.23,z+dz*1.30,rad*.50],
+        [x+dx*len*.62,y+.031,z+dz*len*.62,rad*.24],
+        [x+dx*len,y-.044,z+dz*len,rad*.063]
+      ],6,.77,.13,2);
     }
     // The trees along the exposed margins have grown into a cross
     // wind. Keep the established trunk and its clearance at walking height.
@@ -124,7 +157,18 @@ export function makeGroves(ctx,paint,wood) {
         const bx=middle[0]+Math.cos(angle-.96)*length*.43;
         const bz=middle[2]+Math.sin(angle-.96)*length*.43;
         const by=middle[1]+a(.11,.18)*h;
-        branch([[middle[0],middle[1],middle[2],rad*.22],[bx,by,bz,rad*.052]],4,.84,.052,1);
+        branch([[middle[0],middle[1],middle[2],rad*.24],
+          [mix(middle[0],bx,.59),mix(middle[1],by,.44),mix(middle[2],bz,.59),rad*.15],
+          [bx,by,bz,rad*.037]],5,.79,.087,1);
+        // Keep the main branch path and framing unchanged; place fine
+        // tertiary shoots from the crown collar out toward the leaf chips.
+        if(h>4.5&&i%2===0&&!willow){
+          const fork=angle+(.58+(i%3)*.2);
+          const sx=tipX+Math.cos(fork)*length*.41,sz=tipZ+Math.sin(fork)*length*.41;
+          branch([[tipX,tipY,tipZ,rad*.085],
+            [mix(tipX,sx,.68),tipY+h*.083,mix(tipZ,sz,.68),rad*.046],
+            [sx,tipY+h*.11,sz,rad*.016]],4,.73,.081,2);
+        }
       }
       const n=far?3:6;
       for(let j=0;j<n;j++){
@@ -139,9 +183,10 @@ export function makeGroves(ctx,paint,wood) {
         for(let j=0;j<7;j++){
           const d=a(-.84,.84),lx=tipX+dx*.44-dz*d,lz=tipZ+dz*.44+dx*d;
           const len=clamp(a(1.47,3.46),1.25,tipY-.67);
-          card(P.fringe,lx,tipY-len+.18,lz,a(.78,1.74),len,angle+Math.PI*.5+a(-.52,.52),
-            bright*a(.78,1.14),{tall:true,tint,bottom:1.09,level:j<4?0:1,wind:.56,hanging:true,
-              leanX:-dx*.1,leanZ:-dz*.1,nx:dx*.55,ny:.79,nz:dz*.55,flip:j%2===0});
+          card(P.willow,lx,tipY-len+.18,lz,a(.68,1.6),len,angle+Math.PI*.5+a(-.61,.62),
+            bright*a(.72,1.17),{tall:true,tint,bottom:1.10,level:j<4?0:1,wind:.64,hanging:true,
+              pitch:.16*Math.sin(i*1.52+j*.76),roll:.19*Math.cos(j*2.39+i),
+              nx:dx*.53,ny:.72,nz:dz*.53,flip:j%2===0});
         }
       }
     }
@@ -173,79 +218,70 @@ export function makeGroves(ctx,paint,wood) {
     count.bushes++;
     const rand=random((hash(Math.round(x*160),Math.round(z*160),39)*0x7fffffff)|0);
     const a=(lo,hi)=>lo+(hi-lo)*rand();
+    if(x+r*1.65>.85&&x-r*1.65<10.15&&z+r*1.72> -51&&z-r*1.72< -34){
+      // These brambles form the calibrated sight corridor for the standing
+      // and crouching encounter. Keep geometry and heights here identical.
+      const n=clamp(Math.round((6+8*r)*density),5,27);
+      const baseLight=a(.75,1.2);
+      for(let i=0;i<n;i++) {
+        const t=(i+rand())/n*TAU,d=r*Math.sqrt(rand())*.72;
+        let w=r*a(.82,1.46),height=h*a(.68,1.19)*(1-.32*d/r);
+        const dx=Math.cos(t),dz=Math.sin(t),cx=x+d*dx,cz=z+d*dz;
+        if(verge){
+          const worn=1-smooth(.39,1.03,Math.hypot(cx-verge[0],cz-verge[1]));
+          height=mix(height,Math.min(height,.88),worn);
+          w*=1-.19*worn;
+        }
+        card(i%4?P.bramble:P.nettles,cx,y-.016,cz,w,height,t+a(-.84,.85),baseLight*a(.75,1.4),{
+          rise:h*a(-.14,.14),leanX:dx*r*.17,leanZ:dz*r*.17,wind:a(.18,.46),
+          nx:dx*.43,nz:dz*.43,ny:1,bottom:.47,wrap:.51,flip:rand()<.5,
+          tall:h>.81,level:i<5?0:i%3===0?2:1
+        });
+      }
+      return;
+    }
+    const bias=hash(Math.round(x*21),Math.round(z*21),537);
     const n=clamp(Math.round((6+8*r)*density),5,27);
-    const baseLight=a(.75,1.2);
+    const baseLight=a(.73,1.14);
     for(let i=0;i<n;i++) {
       const t=(i+rand())/n*TAU;
       const d=r*Math.sqrt(rand())*.72;
-      let w=r*a(.82,1.46),height=h*a(.68,1.19)*(1-.32*d/r);
+      let w=r*a(.75,1.36),height=h*a(.61,1.17)*(1-.29*d/r);
       const dx=Math.cos(t),dz=Math.sin(t),cx=x+d*dx,cz=z+d*dz;
+      const outer=d>.50*r;
+      const fern=outer&&i%5===3&&bias>.24;
+      const pitch=fern?a(.48,.72):outer?a(.09,.43):a(-.23,.26);
+      const roll=a(-.35,.35)+dx*.18;
       if(verge){
         // A trampled pocket on the side of a tall bush keeps a nearby
         // leaf from filling the lens of a crouched visitor.
         const worn=1-smooth(.39,1.03,Math.hypot(cx-verge[0],cz-verge[1]));
-        height=mix(height,Math.min(height,.88),worn);
-        w*=1-.19*worn;
+        height=mix(height,Math.min(height,.87),worn);
+        w*=1-.24*worn;
       }
-      card(i%4?P.bramble:P.nettles,cx,y-.016,cz,w,height,t+a(-.84,.85),baseLight*a(.75,1.4),{
-        rise:h*a(-.14,.14), leanX:dx*r*.17, leanZ:dz*r*.17,wind:a(.18,.46),
-        nx:dx*.43,nz:dz*.43,ny:1,bottom:.47,wrap:.51,flip:rand()<.5,
-        tall:h>.81,level:i<5?0:i%3===0?2:1});
+      card(fern?P.fern:outer||i%4?P.bramble:P.nettles,cx,y-.018,cz,w,height,t+a(-.84,.85),
+        baseLight*a(.75,1.34)*(outer?1.08:.87),{
+          pitch,roll,wind:fern?.26:a(.16,.42),nx:dx*.43,nz:dz*.43,ny:1,bottom:.44,
+          tint:fern?[.88,.97,1.0]:outer?[1.02,1.06,.92]:[.86,.97,1.02],
+          minY:y-.062,wrap:.55,flip:rand()<.5,tall:h>.81,level:i<5?0:i%3===0?2:1
+        });
+    }
+    // Woody, forked base visible under mature brambles around the gate
+    // and between path verges. It is not a collider or a solid barrier.
+    if(h>1.08&&r>.83)for(let i=0;i<3;i++){
+      const theta=TAU*(i/3+bias)+a(-.55,.55);
+      const dx=Math.cos(theta)*r,dz=Math.sin(theta)*r;
+      const f=a(.21,.39),g=a(.37,.63),reach=Math.min(.62,h*a(.57,.84));
+      supportedBranch([
+        [x+dx*.13,y-.03,z+dz*.13,.027],
+        [x+dx*f,y+reach*.46,z+dz*f,.013],
+        [x+dx*g,y+reach,z+dz*g,.004]
+      ],4,baseLight*.68,.10,2);
     }
   }
-  function ivy(anchor,seed=12) {
-    const {x,y,z}=anchor, w=anchor.width??1, h=anchor.height??1;
-    const len=Math.hypot(anchor.dx||0,anchor.dz||0)||1;
-    const nx=(anchor.dx||0)/len,nz=(anchor.dz??(nx?0:1))/len;
-    const tx=nz,tz=-nx,dir=Math.atan2(tz,tx);
-    const density=clamp(anchor.density??1,.12,3);
-    const rand=random(seed*1763+7653),a=(lo,hi)=>lo+(hi-lo)*rand();
-    const n=clamp(Math.ceil(w*density*1.03),1,65);
-    const light=anchor.light??(a(.87,1.18));
+  function ivy(anchor,seed=12){
     count.ivy++;
-    for(let i=0;i<n;i++) {
-      const u=((i+a(.23,.77))/n-.5)*w;
-      const px=x+tx*u,pz=z+tz*u;
-      const length=h*a(.55,1.05);
-      const tileHeight=Math.min(length,1.65);
-      const segments=clamp(Math.round(length/tileHeight),1,16);
-      const width=clamp(w/n*a(1.34,1.91),.22,2.12);
-      for(let j=0;j<segments;j++){
-        const step=length/segments;
-        const shift=a(-.1,.1)*width;
-        const dz=a(.024,.114);
-        const rowH=step*a(1.16,1.36);
-        const top=y-j*step+a(-.14,.09)*step;
-        card(P.ivyMat,px+nx*dz+tx*shift,top-rowH,pz+nz*dz+tz*shift,width,rowH,
-          dir+a(-.09,.09),light*a(.68,1.11),{
-            tall:true,wind:.078,nx,ny:.57,nz,level:0,bottom:.87,wrap:.28,flip:rand()<.5,hanging:true
-          });
-        if(j>0 && rand()<.51)continue;
-        // Outward-pointing individual leaves hide the flat edge of the mat.
-        const nLeaves=Math.min(11,Math.floor(width*4));
-        for(let l=0;l<nLeaves;l++){
-          const side=a(-.4,.4)*width,leaf=a(.09,.205);
-          const outward=a(.09,.22);
-          card(P.ivyLeaf,px+nx*outward+tx*side,top-rowH*rand(),pz+nz*outward+tz*side,
-            leaf,leaf*a(.82,1.2),dir+a(-.99,.99),light*a(.8,1.41),{
-              tall:true,level:1+l%2,wind:.08,nx,ny:.75,nz,
-              leanX:nx*a(-.12,.06),leanZ:nz*a(-.12,.06),rise:a(-.08,.08),
-              bottom:.67,flip:rand()<.5,hanging:true
-            });
-        }
-      }
-      const drops=Math.ceil(width*a(1.28,2.75));
-      for(let j=0;j<drops;j++){
-        const side=a(-.47,.47)*width,offset=a(.073,.25);
-        const strand=clamp(length*a(.31,.74),.24,2.63);
-        const top=y-length+strand*a(.28,.96);
-        card(j%4===0?P.fringe:P.vine,px+nx*offset+tx*side,Math.max(.018,top-strand),pz+nz*offset+tz*side,
-          clamp(strand*a(.38,.76),.22,1.55),strand,dir+a(-.31,.31),light*a(.73,1.19),{
-            tall:true,wind:.224,level:j<2?0:j%2+1,nx,ny:.51,nz,bottom:.69,
-            leanX:a(-.074,.074),leanZ:a(-.074,.074),hanging:true,flip:rand()<.5
-          });
-      }
-    }
+    growIvy(anchor,seed,card,supportedBranch);
   }
   // Ivy has found the cracked mortar at the alley corner.
   // Clinging shoots run along the courses, then curl over the projecting
@@ -496,5 +532,5 @@ export function makeGroves(ctx,paint,wood) {
       const n=obstacles.indexOf(obj);if(n>=0)obstacles.splice(n,1);
     }
   }
-  return {place,tree,bush,ivy,count,dispose};
+  return {place,tree,bush,ivy,count,dispose,shadeAt:understory.at};
 }

@@ -3,6 +3,7 @@
  * viewing ray depends on the camera. The two masks and local water film do
  * not, so they can be sampled once as part of the room-light bake.
  */
+import {northReflectedFlux,sideDoorFlux} from '../inside/apertures.js';
 const unit=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
 const clamp=x=>x<0?0:x>1?1:x;
 function pane(x,y,width,base,shoulder,tip){
@@ -59,40 +60,30 @@ export function glaze(field,x,y,z,rx,ry,rz,d2,red){
   const v=Math.max(0,Math.min(field.height-1,Math.round((z-field.z0)*field.scale)));
   const film=field.film[v*field.width+u];
   const pool=(film>>8)/255;
-  if(pool<.19)return 0;
+  if(pool<.214)return 0;
   const detail=red*(y>.16?180/(255*132):180/(255*104));
   const strength=clamp((detail-.418)*2.35);
   if(!strength)return 0;
   const k=1/Math.sqrt(d2);
   const vx=rx*k+((film&255)/255-.72)*.063,vy=-ry*k,vz=rz*k+(detail-.72)*.063;
-  const pooling=unit((pool+.16*(detail-.65)-.22)/.6);
+  const pooling=unit((pool+.168*(detail-.65)-.28)/.55)*(.69+.31*unit((detail+((film&255)/255)*.162-.50)/.33));
   let amount=0,mist=0;
   if(vx>.04){
     const t=Math.min(80,(29.63-x)/vx),px=20+z+vz*t,py=y+vy*t;
     if(px>=0&&px<16&&py>=0&&py<10.5){
       const shape=field.east[(px*32|0)+512*(py*32|0)];
-      amount+=(shape&255)*(.479/255)*unit((vx-.04)*5);
-      mist=(shape>>>8)/255*unit((vx-.14)/.41)*(.051+.183*pooling);
+      amount+=(shape&255)*(.412/255)*unit((vx-.04)*5);
+      mist=(shape>>>8)/255*unit((vx-.14)/.41)*(.056+.204*pooling);
     }
   }
   if(vz<-.04){
     const t=Math.min(80,(19.63+z)/-vz),px=x+vx*t-6,py=y+vy*t;
     if(px>=0&&px<23.9&&py>=0&&py<8.68)
-      amount+=field.side[(px*32|0)+768*(py*32|0)]*(.225/255)*unit((-vz-.04)*5);
+      amount+=field.side[(px*32|0)+768*(py*32|0)]*(.234/255)*unit((-vz-.04)*5);
   }
-  return (amount*pooling*Math.max(.01,pool-.19)+mist)*strength*(1-vy)*(1-vy);
+  return (amount*pooling*Math.max(.01,pool-.214)+mist)*strength*(1-vy)*(1-vy);
 }
 
-// North wall of the abandoned flat. Bake the two windows, the broken wall,
-// and narrow horizontal and vertical pieces of the window frames.
-function north(x,y){
-  const hole=1-unit((Math.max(Math.abs(x+13.18)-1.54,y-4.14)+.08)/.18);
-  const u=x+(x< -7.86?9.4:6.15);
-  const rim=(1-unit((Math.abs(u)-1.08)/.10))*(1-unit((Math.abs(y-2.52)-1.43)/.12));
-  const gx=(u+1.15)*1.30435,gy=(y-1.02)*1.33333;
-  const line=Math.min(Math.abs(gx-Math.round(gx)),Math.abs(gy-Math.round(gy)));
-  return .427*hole+.216*rim*(.11+.68*unit((line-.015)/.08));
-}
 function bindHome(field,broad,streak){
   const {width,height,x0,z0,scale,contact}=field;
   const film=field.film=new Uint16Array(width*height);
@@ -104,7 +95,7 @@ function bindHome(field,broad,streak){
     const gloss=unit((pool+.37*(texture-.673)-.39)/.398)*unit((z+29.18)/.42)*(1-unit((z+24.13)/2.93));
     film[k]=Math.round(255*texture)|(Math.round((contact?.[k]??255)*gloss)<<8);
   }
-  field.north=stencil(-19,480,136,north);
+  field.north=stencil(-19,480,140,northReflectedFlux);
 }
 export function homeGlaze(field,x,y,z,rx,ry,rz,d2,red){
   if(!field.film||ry>-.002||red<47||z<=-29.18||z>=-21.2||y>.15)return 0;
@@ -119,12 +110,12 @@ export function homeGlaze(field,x,y,z,rx,ry,rz,d2,red){
   let amount=0;
   if(vx>.06){
     const t=Math.min(80,Math.max(0,-4.4-x)/vx),px=24+z+vz*t,py=y+vy*t;
-    const door=1-unit((Math.max(Math.abs(px)-1.96,py-3.52)+.08)/.18);
+    const door=sideDoorFlux(px,py);
     amount+=.54*door*unit((vx-.06)/.21);
   }
   if(vz<-.06){
     const t=Math.min(80,(29.18+z)/-vz),px=x+vx*t+19,py=y+vy*t;
-    if(px>=0&&px<15&&py>=0&&py<4.25)
+    if(px>=0&&px<15&&py>=0&&py<4.375)
       amount+=field.north[(px*32|0)+480*(py*32|0)]/255*unit((-vz-.06)/.23);
   }
   return amount*strength*(1-vy)*(1-vy)*(1-vy);

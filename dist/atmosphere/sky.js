@@ -1,5 +1,6 @@
 import {random, TAU, RIDGE_ARC, RIDGE_TOP} from './math.js';
 import {setSoftwareMountain, adjustSoftwareRidge} from './softwareSky.js';
+import {makeSkyNoise, SKY_NOISE_SIZE, SKY_WEATHER_GLSL} from './weather.js';
 
 // Two layers of high stratus and a distant irregular alpine ridge. All colours
 // are linear in this shader. The haze is balanced against the world's fog.
@@ -18,31 +19,16 @@ uniform sampler2D seedMap;
 uniform sampler2D ridgeMap;
 uniform vec2 ridgeScale;
 uniform bool reliefReady;
-uniform float airGold;
 uniform float ridgePresence;
-float noiseAt(vec2 uv) { return texture2D(seedMap,uv*(1.0/128.0)).r; }
-float clouds(vec2 p) {
-  return noiseAt(p)*.51 + noiseAt(2.07*p+3.46)*.28
-       + noiseAt(4.21*p+17.9)*.145 + noiseAt(8.43*p)*.065;
-}
+${SKY_WEATHER_GLSL}
 float summit(float x,float at,float top,float slope){
   return top - abs(x-at)*slope;
 }
 void main() {
   vec3 d=normalize(vRay);
   float e=max(0.,d.y);
-  float sunlight=clamp(dot(d,sunDirection),0.,1.);
-  vec2 dome=d.xz/(e+.24);
-  vec2 center=vec2(57.4,22.87);
-  vec2 layer=dome*2.7 + center + vec2(time*.004, time*.001);
-  float n=clouds(layer);
-  float v=clouds((dome+vec2(-.2,.3))*4.8 + center + vec2(time*.006,0.));
-  float stratus=smoothstep(.15,.83,n*.56+v*.44);
-  vec3 horizon = mix(vec3(.775,.761,.803), vec3(.84,.80,.757), airGold);
-  vec3 highCloud = mix(vec3(.394,.48,.56),vec3(.80,.797,.78),stratus);
-  vec3 sky=mix(horizon, highCloud,smoothstep(.045,.94,e));
-  sky+=vec3(.08,.069,.042)*sunlight*sunlight + vec3(.23,.188,.119)*pow(sunlight,21.);
-  sky+=vec3(.16,.122,.071)*pow(sunlight,153.) + vec3(.66,.53,.27)*pow(sunlight,950.);
+  float stratus;
+  vec3 sky=skyWeather(d,e,stratus);
   // A snowfield behind the skyline, kept hazy so the buildings read in front.
   if(d.z<-.16 && e<.80 && d.y>-.025){
     float x=atan(d.x,-d.z);
@@ -70,21 +56,17 @@ void main() {
     sky=mix(sky,mountains,snowRim*m);
     }
   }
-  sky=mix(sky,vec3(.55,.596,.576),smoothstep(.04,.40,-d.y));
   gl_FragColor=vec4(sky,1.);
   #include <colorspace_fragment>
 }`;
 export function makeSky(T, scene, sunlight,ctx) {
-  const rng=random(0xdacada);
-  const values=new Uint8Array(128*128);
-  for(let i=0;i<values.length;i++) values[i]=Math.floor(rng()*256);
-  const noise = new T.DataTexture(values,128,128,T.RedFormat);
+  const noise = new T.DataTexture(makeSkyNoise(),SKY_NOISE_SIZE,SKY_NOISE_SIZE,T.RedFormat);
   noise.magFilter=T.LinearFilter;
   noise.minFilter=T.LinearFilter;
   noise.wrapS=noise.wrapT=T.RepeatWrapping;
   noise.needsUpdate=true;
   const u={time:{value:0}, sunDirection:{value:sunlight.clone().normalize()},
-    seedMap:{value:noise},airGold:{value:0},ridgePresence:{value:.1},
+    seedMap:{value:noise},ridgePresence:{value:.1},
     ridgeMap:{value:noise},reliefReady:{value:false},
     ridgeScale:{value:new T.Vector2(.5/RIDGE_ARC,1/RIDGE_TOP)}};
   // The range is computed from an original polar heightfield at build time.
@@ -123,10 +105,9 @@ export function makeSky(T, scene, sunlight,ctx) {
     mesh,
     update(t,local){
       u.time.value=t;
-      u.airGold.value=local.chapel*.72+local.hall*.67;
       // Low clouds hang over the street and behind the glade. They soften
       // the far snowfields without washing out the nearer glass and trees.
-      const ridge=(.43+.58*local.park)*(1-.78*Math.max(local.street,local.mist));
+      const ridge=(.36+.63*local.park)*(1-.79*Math.max(local.street,local.mist));
       u.ridgePresence.value=ridge;
       if(ctx?.software||ctx?.renderer?.software)adjustSoftwareRidge(ridge);
     },

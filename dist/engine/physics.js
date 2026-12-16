@@ -135,8 +135,8 @@ export class Walker {
     this.x = ctx.spawn.x; this.z = ctx.spawn.z;
     this.yaw = ctx.spawn.yaw || 0; this.pitch = ctx.spawn.pitch ?? 0.018;
     this.vx = 0; this.vz = 0; this.standing = EYE_HEIGHT;
-    this.floor = 0; this.walkCycle = 0; this.amplitude = 0;
-    this.stepDist = 0; this.crouched = false; this.isRunning = false;
+    this.floor = 0; this.crouched = false;
+    this.stop();
   }
   place(pos,crouched=false) {
     const target = nearestFree(pos.x, pos.z, this.ctx) || nearestFree(this.ctx.spawn.x, this.ctx.spawn.z, this.ctx, 12);
@@ -149,9 +149,13 @@ export class Walker {
     this.stop();
   }
   stop() {
-    this.vx = this.vz = this.amplitude = this.stepDist = 0;
+    this.vx = this.vz = this.amplitude = this.walkCycle = 0;
+    this.drive = this.bank = this.stanceVelocity = 0;
     this.isRunning = false;
   }
+  // Planted foot in camera-right coordinates. Readable in the footstep
+  // callback, even after a silent crouching step or a pause.
+  get stepSide() { return this.walkCycle >= Math.PI ? -1 : 1; }
   aim(dx, dy) {
     this.yaw = (this.yaw + dx) % (2 * Math.PI);
     this.pitch = clamp(this.pitch + dy, -1.42, 1.42);
@@ -175,25 +179,43 @@ export class Walker {
     this.vz = targetZ + (this.vz - targetZ) * decay;
     if (Math.abs(this.vx) < 0.0001) this.vx = 0;
     if (Math.abs(this.vz) < 0.0001) this.vz = 0;
+    const oldX=this.x,oldZ=this.z;
     const walked = moveDisk(this, dx, dz, ctx);
     this.isRunning = running && walked > dt * 0.40;
-    const stride = this.crouched ? 0.68 : running ? 1.38 : 1.03;
-    const moving = Math.min(1, walked / Math.max(dt * 2.2, EPS));
-    this.amplitude += (moving - this.amplitude) * (1 - Math.exp(-10 * dt));
+    // Both feet share a distance clock. Carry the fraction of a step across
+    // changes of pace: switching out of a sprint cannot manufacture a footfall
+    // (or a splash) by applying a shorter stride to old metres.
+    // At the district's 3.4 m/s pace this is just under three steps per
+    // second; sprinting adds cadence as well as lengthening the stride.
+    const stride = this.crouched ? .80 : running ? 1.62 : 1.16;
+    const phase = this.walkCycle + walked / stride * Math.PI;
+    const landed = Math.floor(phase / Math.PI) !== Math.floor(this.walkCycle / Math.PI);
+    this.walkCycle = phase % (2 * Math.PI);
+    if (landed && !this.crouched && stepSound) stepSound(running ? 'running' : 'step');
+    // Use real travel after sliding against walls, not the pressed keys.
+    // A diagonal shuffle along a rail should not feel like a full sprint.
+    const metresPerSecond = walked / Math.max(dt, EPS);
+    const moving = Math.min(1, metresPerSecond / 2.2);
+    const side = ((this.x-oldX)*c - (this.z-oldZ)*s) / Math.max(dt*speed, EPS);
+    const follow = 1 - Math.exp(-10 * dt);
+    this.amplitude += (moving - this.amplitude) * follow;
+    this.drive += (clamp((metresPerSecond-3.4)/2.45,0,1)-this.drive) * follow;
+    this.bank += (clamp(side,-1,1)-this.bank) * follow;
     if(this.amplitude<.00001)this.amplitude=0;
-    this.walkCycle = (this.walkCycle + walked / stride * Math.PI) % (2 * Math.PI);
-    this.stepDist += walked;
-    if (this.stepDist >= stride) {
-      this.stepDist %= stride;
-      if (!this.crouched && stepSound) stepSound(running ? 'running' : 'step');
-    }
     const height=this.crouched ? CROUCH_HEIGHT : EYE_HEIGHT;
     const floor=ctx.groundHeight(this.x,this.z)||0;
-    this.standing += (height - this.standing) * (1 - Math.exp(-11 * dt));
+    // Critically damp the knees, including a change of mind mid-crouch.
+    // This is the exact step of the spring, not one integration per draw.
+    const error=this.standing-height, omega=20;
+    const slope=this.stanceVelocity+omega*error, settle=Math.exp(-omega*dt);
+    this.standing=height+(error+slope*dt)*settle;
+    this.stanceVelocity=(this.stanceVelocity-omega*slope*dt)*settle;
     this.floor += (floor - this.floor) * (1 - Math.exp(-16 * dt));
     // Stop sub-micrometre settling. The stationary view matrix is then
     // genuinely identical, allowing the CPU path to reuse projected walls.
-    if(Math.abs(this.standing-height)<.000001)this.standing=height;
+    if(Math.abs(this.standing-height)<.000001&&Math.abs(this.stanceVelocity)<.00002){
+      this.standing=height;this.stanceVelocity=0;
+    }
     if(Math.abs(this.floor-floor)<.000001)this.floor=floor;
     this.syncCamera(settings);
     return walked;
@@ -201,9 +223,20 @@ export class Walker {
   syncCamera(settings) {
     const cam = this.ctx.camera;
     const amp = settings.motion ? this.amplitude : 0;
-    const up = Math.sin(2 * this.walkCycle) * (this.isRunning ? 0.033 : 0.021) * amp;
-    const roll = Math.sin(this.walkCycle) * 0.0035 * amp;
-    cam.position.set(this.x, this.standing + this.floor + up, this.z);
+    let up=0, side=0, roll=0;
+    if(amp){
+      // The hips drop a little *after* heel strike and rise more slowly.
+      // The eye travels under 2 cm sideways; the horizon stays level when
+      // motion is disabled. Neither aiming nor the collision disk is moved.
+      const phase=this.walkCycle, pressure=2*phase-.54;
+      const duck=(EYE_HEIGHT-this.standing)/(EYE_HEIGHT-CROUCH_HEIGHT);
+      const weight=amp*(1-.45*duck);
+      const drop=.87*Math.cos(pressure)+.13*Math.cos(2*pressure+.44);
+      up=-weight*(.015+.009*this.drive)*drop;
+      side=weight*(.011+.004*this.drive)*Math.cos(phase-.69);
+      roll=-weight*((.0023+.001*this.drive)*Math.cos(phase-.42)+.0042*this.bank);
+    }
+    cam.position.set(this.x+side*Math.cos(this.yaw), this.standing+this.floor+up, this.z-side*Math.sin(this.yaw));
     cam.rotation.set(this.pitch, this.yaw, roll, 'YXZ');
     cam.updateMatrixWorld();
   }

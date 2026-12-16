@@ -1,12 +1,12 @@
 // CPU lighting counterpart of interiors.js. Inputs/outputs are scene-linear.
 // No texture reads, dynamic lights, allocations, or work on the animation loop.
+import {breachTransmission,sashFlux,sideDoorFlux} from './apertures.js';
 const sat = x => Math.max(0, Math.min(1, x));
 const smooth = (a,b,x) => {
   const t=sat((x-a)/(b-a));
   return t*t*(3-2*t);
 };
-const fract=x=>x-Math.floor(x);
-const rand=(x,y)=>fract(Math.sin(x*12.971+y*78.233)*43758.5453);
+const rand=(x,y)=>{const a=Math.sin(x*12.971+y*78.233)*43758.5453;return a-Math.floor(a);};
 const pane=(u,y,a,sill,spring,apex)=>{
   const w=Math.abs(u), h=apex-spring, k=(h*h-a*a)/(2*a);
   const rad=a+k-Math.hypot(w+k,Math.max(0,y-spring));
@@ -29,13 +29,13 @@ function eastGate(z,v){
 }
 function homeSun(x,y,z){
   const n=(z+29.19)/24,e=(-4.22-x)/34;
-  if(e<n&&e>=0)return 1-smooth(-.13,.14,Math.max(Math.abs(z+24-24*e)-1.96,y+31*e-3.52));
+  if(e<n&&e>=0)return sideDoorFlux(z+24-24*e,y+31*e);
   if(n<0)return 1;
-  const dx=x+34*n,dy=y+31*n,u=dx<-7.86?dx+9.4:dx+6.15;
-  const gate=1-smooth(-.13,.12,Math.max(Math.abs(dx+13.18)-1.54,dy-4.14));
-  const f=(1-smooth(1.06,1.21,Math.abs(u)))*(1-smooth(1.35,1.57,Math.abs(dy-2.52)));
-  const muntin=Math.min(Math.abs(fract((u+1.15)*1.30435+.5)-.5),Math.abs(fract((dy-1.02)*1.33333+.5)-.5));
-  return Math.max(gate,f*(.18+.59*smooth(.008,.113,muntin)));
+  const dx=x+34*n,dy=y+31*n;
+  const open=breachTransmission(dx,dy);
+  // Signed only as an internal packing convention: the negative return
+  // denotes transmitted amber light when there is no direct sky path.
+  return open>0?open:-sashFlux(dx,dy);
 }
 // Ambient occlusion on the lighting grid. This follows the actual irregular
 // pew layout rather than applying a generic dark decal down the aisle.
@@ -63,7 +63,7 @@ export function roomShade(tile,x,y,z,nx,ny,nz,r,g,b,out,floorLight=null){
   const upper=ny*.5+.5;
   let R,G,B;
   if(tile>=16&&tile<=19){
-    const flux=tile===16?(x>29.2?(z>-12?4.95:.86):.378):tile===17?1.674:tile===18?1.017:.33;
+    const flux=tile===16?(x>29.2?(z>-12?4.63:.878):.386):tile===17?1.674:tile===18?1.017:.33;
     R=r*flux*grit;G=g*flux*grit;B=b*flux*grit;
   } else if(tile===20) {
     R=r*1.2+.11;G=g*1.2+.06;B=b*1.2+.012;
@@ -99,10 +99,11 @@ export function roomShade(tile,x,y,z,nx,ny,nz,r,g,b,out,floorLight=null){
     if(tile===8&&nz>.75&&z< -28.842&&z> -29.03){
       ambient*=1-.714*(1-smooth(0,.872,Math.abs(x+11.284)))*smooth(.21,1.57,y);
     }
-    const direct=ceiling?0:homeSun(x,y,z)*(.013+lam)*1.71*(field?.direct??1);
-    R=r*mat*(ambient+direct);
-    G=g*mat*(ambient*.9+direct*.764);
-    B=b*mat*(ambient*.65+direct*.426);
+    const key=ceiling?0:homeSun(x,y,z)*(.023+lam)*1.56*(field?.direct??1);
+    const open=Math.max(0,key),filtered=Math.max(0,-key);
+    R=r*mat*(ambient*.928+open*.886+filtered*1.26);
+    G=g*mat*(ambient*.921+open*.93+filtered*.893);
+    B=b*mat*(ambient*.747+open*.824+filtered*.482);
     // Local, direction-sensitive return from two differently oriented
     // openings. Keep the unlit central floor and window frames in silhouette.
     if(z> -22.45){
@@ -118,12 +119,12 @@ export function roomShade(tile,x,y,z,nx,ny,nz,r,g,b,out,floorLight=null){
     // Match the projected spill on the damp return and the warmer pool
     // above the fan. Evaluate once at load on the ceiling's sparse grid.
     if(ceiling&&z< -22.1){
-      const hotspot=grit*Math.pow(2,-2.01*(((x+10.56)/4.49)**2+((z+26.86)/2.29)**2));
-      R+=.119*hotspot;G+=.103*hotspot;B+=.064*hotspot;
+      const hotspot=grit*Math.pow(2,-2.01*(((x+10.82)/3.69)**2+((z+27.)/1.98)**2));
+      R+=.108*hotspot;G+=.103*hotspot;B+=.077*hotspot;
     }
     if((tile===2||tile===7||tile===8)&&x> -12.21&&x< -11.54&&z> -29.49&&z< -28.81){
       const edge=grit*Math.abs(nx)*(.56+.44*smooth(.15,2,y));
-      R+=.136*edge;G+=.119*edge;B+=.076*edge;
+      R+=.113*edge;G+=.109*edge;B+=.083*edge;
     }
     if(tile===11&&x> -10.87&&x< -9.19&&z< -28.673&&y>.8){
       R+=r*.116;G+=g*.168;B+=b*.061;

@@ -18,7 +18,7 @@ export function makeFlora(ctx,atlas,bark){
   const blades=makeBlades(ctx,parent,view,brush);
   const groves=makeGroves(ctx,leaves,wood);
   groves.place();
-  const meadow=paintMeadow(ctx,leaves,blades);
+  const meadow=paintMeadow(ctx,leaves,blades,groves.shadeAt);
   leaves.finish();wood.finish();
   ctx.scene.add(parent);
   const stats={...groves.count,...meadow,cards:leaves.cards,woodTriangles:wood.triangles,
@@ -32,7 +32,7 @@ export function makeFlora(ctx,atlas,bark){
     setQuality(q){
       brush.setQuality(q);
       view?.setQuality(q);view?.update(ctx.camera.position,q!=='low');
-      leaves.setQuality(q);blades?.setQuality(q);
+      leaves.setQuality(q);wood.setQuality(q);blades?.setQuality(q);
     },
     dispose(){
       ctx.scene.remove(parent);

@@ -3,7 +3,8 @@
  * map is projected onto ground space, so several walls and leafy tree crowns
  * can shadow the same floor point without per-frame ray casts.
  */
-export const SUN_X=34/31,SUN_Z=-24/31;
+import {SUN_VECTOR} from '../atmosphere/weather.js';
+export const SUN_X=SUN_VECTOR[0]/SUN_VECTOR[1],SUN_Z=SUN_VECTOR[2]/SUN_VECTOR[1];
 const WIDTH=1024, SCALE=8, LEFT=64, TOP=80;
 export function bakeShadows(world){
   const depths=new Float32Array(WIDTH*WIDTH);

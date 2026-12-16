@@ -7,7 +7,7 @@ export const SPRITE = Object.freeze({
   meadow:0, tassel:1, sedge:2, daisies:3,
   lime:4, oak:5, bramble:6, fringe:7,
   ivyLeaf:8, ivyMat:9, vine:10, fern:11,
-  moss:12, nettles:13, reeds:14, twig:15
+  moss:12, nettles:13, reeds:14, willow:15
 });
 export const GUTTER = .011;
 const rgb=(r,g,b,v=1)=>'rgb('+Math.round(clamp(r*v,0,255))+','+Math.round(clamp(g*v,0,255))+','+Math.round(clamp(b*v,0,255))+')';
@@ -113,43 +113,61 @@ function drawAtlas(g,size){
     g.restore();
   }
   function blade(x,y,h,lean,w,col,curved=0){
-    const t=x+lean;
-    const c=x+lean*.24,cy=y-h*.64-curved;
-    g.beginPath();g.moveTo(x-w*.5,y);
-    g.quadraticCurveTo(c-w*.6,cy,t,y-h);
-    g.quadraticCurveTo(c+w*.6,cy+1.6,x+w*.5,y);
+    // A ribbon broadens just above the sheath, then folds away from the
+    // midrib toward its tip. Vary the point of bend so the fringe isn't a
+    // row of straight splinters issuing from a common baseline.
+    const tip=x+lean,c=x+lean*.16,cy=y-h*.56-curved;
+    const knee=x+lean*.57,ky=y-h*.79-curved*.44;
+    g.beginPath();g.moveTo(x-w*.37,y);
+    g.bezierCurveTo(c-w*.69,cy,knee-w*.29,ky,tip,y-h);
+    g.bezierCurveTo(knee+w*.39,ky+1.5,c+w*.52,cy+2.7,x+w*.42,y);
     g.fillStyle=col;g.fill();
-    if(w>2.65){
-      stroke(x,y,t-lean*.071,y-h*.96,.56,'rgba(212,224,132,.36)',c,cy);
+    if(w>2.42){
+      g.beginPath();g.moveTo(x-w*.16,y);
+      g.bezierCurveTo(c-w*.35,cy,knee-w*.16,ky,tip,y-h);
+      g.bezierCurveTo(knee-w*.29,ky,c-w*.69,cy,x-w*.37,y);
+      g.fillStyle='rgba(20,37,11,.17)';g.fill();
+      stroke(x-.11,y-1,tip-lean*.034,y-h*.96,.44,'rgba(215,228,167,.24)',c,cy);
     }
   }
   function grass(n,variation) {
     const broad=variation===2;
+    const blades=[];
     for(let i=0;i<n;i++){
-      const side=a(-1,1), x=128+side*(broad?69:108);
-      const h=a(broad?45:33,broad?169:199)*(1-.29*side*side);
-      const w=a(broad?4.7:1.55,broad?11.8:4.7);
-      const lean=side*a(22,57)+a(-48,43)+9;
-      const y=a(253,259);
-      const v=a(.62,1.12);
+      const side=a(-1,1);
+      const x=128+side*(broad?68:104);
+      const f=a(0,1);
+      let h=a(broad?45:28,broad?154:197)*(1-.24*side*side);
+      if(f<.25)h*=.66;
+      const w=a(broad?3.5:1.04,broad?9.94:3.98);
+      const lean=side*a(19,52)+a(-54,46)+8;
+      const y=a(249,260);
+      const value=a(.61,1.10), tint=ink();
+      blades.push([x,y,h,w,lean,a(0,broad?53:29),value,tint]);
+    }
+    // Back lit culms now rise out of a dark layer of long folded leaves.
+    // Fine faded seed leaves add desaturated straw rather than flat yellow.
+    blades.sort((a,b)=>a[1]-b[1]);
+    for(const [x,y,h,w,lean,curve,v,tone] of blades){
+      const dry=tone<.11,fresh=tone>.69;
       const grad=g.createLinearGradient(x,y,x+lean,y-h);
-      grad.addColorStop(0,rgb(48,64,26,v));
-      grad.addColorStop(.28,rgb(98,118,53,v));
-      grad.addColorStop(.75,rgb(160,177,71,v));
-      grad.addColorStop(1,rgb(195,202,105,v));
-      blade(x,y,h,lean,w,grad,broad?a(1,54):a(0,18));
+      grad.addColorStop(0,dry?rgb(61,62,38,v):rgb(40,56,28,v));
+      grad.addColorStop(.31,dry?rgb(107,107,61,v):rgb(79,106,52,v));
+      grad.addColorStop(.76,dry?rgb(153,144,82,v):fresh?rgb(130,159,68,v):rgb(142,158,73,v));
+      grad.addColorStop(1,dry?rgb(182,170,102,v):fresh?rgb(158,183,94,v):rgb(177,190,103,v));
+      blade(x,y,h,lean,w,grad,curve);
     }
     if(variation===1||variation===3){
       const flowers=variation===3;
       for(let i=0;i<(flowers?7:13);i++){
-        const sx=a(29,220), sy=256, ex=clamp(sx+a(-54,56),17,236);
-        const ey=a(16,123), bent=(sx+ex)/2+a(-10,10);
-        stroke(sx,sy,ex,ey,a(1,2.1),rgb(141,154,73,a(.69,1.18)),bent,137);
+        const sx=a(29,220), sy=a(246,260), ex=clamp(sx+a(-57,58),17,236);
+        const ey=a(12,134), bent=(sx+ex)/2+a(-15,15);
+        stroke(sx,sy,ex,ey,a(.9,1.93),rgb(126,148,72,a(.68,1.12)),bent,139);
         for(let l=0;l<4;l++){
           const t=a(.22,.74);
           const s=l%2?-1:1;
           const bx=mix(mix(sx,bent,t),mix(bent,ex,t),t);
-          const by=mix(mix(sy,137,t),mix(137,ey,t),t);
+          const by=mix(mix(sy,139,t),mix(139,ey,t),t);
           leaf(bx,by,a(15,35),s*a(.66,1.12),green(a(.57,.98)),a(.13,.25));
         }
         if(flowers){
@@ -162,10 +180,16 @@ function drawAtlas(g,size){
           disk(ex,ey,2.66,rgb(212,159,57));
           disk(ex-.62,ey-.43,1.43,rgb(235,202,79));
         }else{
-          for(let l=0;l<15;l++){
-            const dx=(l%2?1:-1)*a(.2,4.2),dy=l*1.6;
-            disk(ex+dx,ey+dy,a(.89,1.84),rgb(212,201,153,a(.73,1.13)),2.43,dx*.14);
-            stroke(ex+dx,ey+dy,ex+dx*1.51,ey+dy-ink()*6,.47,'rgba(232,221,174,.87)');
+          // Panicle mouths branch in small irregularly spaced groups.
+          // Their fine awns don't add a second, painted halo to the seed.
+          const wisps=a(9,18);
+          for(let l=0;l<wisps;l++){
+            const f=l/wisps,s=l%2?1:-1;
+            const dx=s*a(.55,5.6)*Math.sin(.36+f*2.52),dy=l*a(1.34,1.72);
+            const grain=rgb(204,188,128,a(.68,1.09));
+            stroke(ex,ey+dy+1.6,ex+dx,ey+dy-3,.51,grain);
+            disk(ex+dx,ey+dy-2.5,a(.78,1.43),grain,a(1.61,2.38),-.21*dx);
+            stroke(ex+dx,ey+dy-2,ex+dx*1.53,ey+dy-ink()*5-3,.37,'rgba(232,221,174,.69)');
           }
         }
       }
@@ -228,35 +252,45 @@ function drawAtlas(g,size){
     }
   }
   function ivyMat(){
-    for(let i=0;i<8;i++){
-      const x=a(29,226);
-      tendril(x,1,a(85,231),a(1.99,2.8),Math.floor(a(10,18)));
-    }
-    for(let i=0;i<112;i++){
-      const x=a(23,232), y=a(6,215);
-      if(Math.abs(x-128)<109-(y*.19)){
-        ivyLeaf(x,y,a(17,34),Math.PI+a(-1.28,1.27),dark(a(.64,1.34)));
+    // One dense whorl and several reaching tips grow from a short twig.
+    // The asymmetric footprint leaves masonry visible through the gaps.
+    const stems=[[119,3,111,2.35],[133,13,170,2.0],[159,30,198,2.35],
+      [89,25,156,2.64],[65,31,112,1.72],[195,80,141,1.71]];
+    for(const [x,y,h,w] of stems)
+      tendril(x+a(-9,9),y+a(-8,12),h,w,Math.floor(a(8,15)));
+    for(let i=0;i<57;i++){
+      const t=rand()*TAU,r=Math.sqrt(rand());
+      const x=127+Math.cos(t)*r*(93+16*Math.sin(3*t));
+      const y=114+Math.sin(t)*r*92;
+      const leafSize=a(14,32)*(1-.22*r);
+      if(x>23&&x<236&&y>5&&y<226){
+        const shade=a(.63,1.35);
+        const tint=ink()<.19?rgb(113,131,61,shade):dark(shade);
+        ivyLeaf(x,y,leafSize,Math.PI+a(-1.36,1.36),tint);
       }
     }
   }
   function fern(){
-    const col=(s)=>rgb(102,146,69,s);
+    const col=(s,h=0)=>rgb(81+29*h,129+13*h,64+4*h,s);
     for(let i=0;i<9;i++){
-      const rot=(i-4)*.295+a(-.208,.208);
-      const len=a(124,205)*(1-.27*Math.abs(rot));
-      const ex=128+Math.sin(rot)*len*.87, ey=245-Math.cos(rot)*len;
-      const cx=128+Math.sin(rot)*len*.49,cy=245-len*.85;
-      stroke(128,245,ex,ey,2.2,col(.8),cx,cy);
-      const v=a(.65,1.4);
-      for(let j=1;j<14;j++){
-        const t=j/14;
+      const rot=(i-4)*.317+a(-.214,.196);
+      const len=a(124,205)*(1-.24*Math.abs(rot)),side=Math.sin(rot);
+      const ex=128+side*len*.87, ey=245-Math.cos(rot)*len+a(-5,17);
+      const cx=128+side*len*.28,cy=245-len*.85;
+      stroke(128,248,ex,ey,a(1.3,2.3),col(.75,.35),cx,cy);
+      const v=a(.64,1.37), pigment=ink();
+      for(let j=1;j<16;j++){
+        const t=j/16;
         const x=mix(mix(128,cx,t),mix(cx,ex,t),t);
-        const y=mix(mix(245,cy,t),mix(cy,ey,t),t);
-        const dir=Math.atan2(mix(cx-128,ex-cx,t),mix(245-cy,cy-ey,t));
-        const h=(1-t*.86)*a(19,41);
-        for(const side of [-1,1])leaf(x,y,h,dir+side*a(.92,1.41),col(v*a(.89,1.14)),a(.19,.36));
+        const y=mix(mix(248,cy,t),mix(cy,ey,t),t);
+        const dir=Math.atan2(mix(cx-128,ex-cx,t),mix(248-cy,cy-ey,t));
+        const h=(.46+.76*Math.sin(t*Math.PI))*(1-t*.76)*a(16,39);
+        for(const s of [-1,1]){
+          const leafAngle=dir+s*a(.7,1.47);
+          leaf(x,y,h*a(.81,1.19),leafAngle,col(v*a(.80,1.17),pigment),a(.19,.34),h>16);
+        }
       }
-      leaf(ex,ey,len*.071,rot,col(1.02),.3);
+      leaf(ex,ey,len*.079,rot,col(1.02,pigment),.26,true);
     }
   }
   function moss(){
@@ -264,13 +298,13 @@ function drawAtlas(g,size){
     for(let i=0;i<830;i++){
       const t=rand()*TAU,r=Math.sqrt(rand())*(104+10*Math.sin(t*7)+4*Math.cos(t*11));
       const x=128+Math.cos(t)*r, y=128+Math.sin(t)*r*.92;
-      const c=rgb(88,103,48,a(.53,1.29));
-      disk(x,y,a(3.25,14.3),c,a(.44,1.01),rand()*6.28);
+      const c=rgb(73,98,51,a(.49,1.28));
+      disk(x,y,a(2.6,11.8),c,a(.44,1.01),rand()*6.28);
     }
     for(let i=0;i<1360;i++){
       const t=rand()*TAU,r=Math.sqrt(rand())*117;
       const x=128+Math.cos(t)*r,y=128+Math.sin(t)*r;
-      disk(x,y,a(.72,2.55),rgb(129,137,68,a(.66,1.28)),.53,t);
+      disk(x,y,a(.64,2.43),rgb(106,129,72,a(.58,1.28)),.57,t);
     }
   }
   function nettles(){
@@ -286,26 +320,45 @@ function drawAtlas(g,size){
   }
   function reeds(){
     grass(52,0);
-    for(let i=0;i<9;i++){
-      const x=a(41,210), ex=x+a(-36,51),ey=a(11,99);
-      stroke(x,247,ex,ey,a(1.1,2.1),green(.74),x,a(77,172));
-      stroke(ex,ey,ex+(x-ex)*.17,ey+a(21,45),a(4.5,7.2),rgb(101,68,34,a(.72,1.12)));
+    for(let i=0;i<7;i++){
+      const x=a(43,211),ex=x+a(-39,51),ey=a(12,103),h=a(20,38),w=a(4.1,6.6);
+      const lean=(x-ex)*.14;
+      stroke(x,249,ex,ey,a(1.09,2.04),green(.71),x,a(77,172));
+      stroke(ex,ey+2,ex-lean*.35,ey-8,a(.68,1.04),stem(.79));
+      const shade=a(.68,1.14);
+      stroke(ex+lean*.13,ey+3,ex+lean,ey+h,w,rgb(89,61,37,shade));
+      for(let j=0;j<68;j++){
+        const t=ink(),dx=(ink()-.56)*w*.73;
+        const light=shade*(.8+.31*ink())*(1.-dx/w*.37);
+        disk(ex+lean*t+dx,ey+2+h*t,a(.28,1.03),rgb(124,94,58,light),a(.62,1.4),ink()*TAU);
+      }
     }
   }
-  function twig(){
-    for(let i=0;i<11;i++){
-      const dir=-1.24+2.48*i/10;
-      const x=128,y=246,ex=x+Math.sin(dir)*a(84,122),ey=y-Math.cos(dir)*a(178,224);
-      const cx=mix(x,ex,a(.2,.82)),cy=mix(y,ey,.53);
-      stroke(x,y,ex,ey,a(1,4.3),stem(a(.43,.87)),cx,cy);
-      for(let j=0;j<7;j++){
-        const t=j/7;
-        const xx=mix(mix(x,cx,t),mix(cx,ex,t),t);
-        const yy=mix(mix(y,cy,t),mix(cy,ey,t),t);
-        const len=a(11,54), theta=dir+(j%2?1:-1)*a(.28,1.16);
-        const tx=xx+Math.sin(theta)*len,ty=yy-Math.cos(theta)*len;
-        stroke(xx,yy,tx,ty,1.2,stem(.54));
-        if(rand()<.43)leaf(tx,ty,a(9,18),theta,stem(a(.67,1.24)),.42);
+  function willow(){
+    const branchPaint=(v)=>rgb(106,102,71,v);
+    // Silver underside on slender leaves; long wisps taper independently.
+    const arms=[
+      [94,4,226,-20,1.95],[132,9,184,-9,2.09],[151,16,226,28,2.41],
+      [194,18,162,20,1.61],[46,17,172,-12,1.4],[107,45,144,-43,1.72]
+    ];
+    for(const [x0,y0,len,curve,width] of arms){
+      let x=x0,y=y0;
+      const phase=a(0,TAU),lum=a(.66,1.13),count=Math.round(a(15,26));
+      const {PI}=Math;
+      for(let j=1;j<=count;j++){
+        const s=j/count;
+        const xx=x0+curve*s**1.49+(3.8+1.6*s)*Math.sin(phase+s*6.4);
+        const yy=y0+len*s;
+        stroke(x,y,xx,yy,width*(1-.79*s),branchPaint(lum*(.73+.24*s)));
+        const side=j%2===0?1:-1;
+        const dir=PI+side*a(.28,1.38)+curve*.007;
+        const leafSize=a(12,40)*(1-.66*s);
+        const tipX=xx+Math.sin(dir)*leafSize*.28,tipY=yy-Math.cos(dir)*leafSize*.28;
+        stroke(xx,yy,tipX,tipY,a(.37,.72),branchPaint(lum));
+        const silk=ink()<.22;
+        const value=lum*a(.76,1.23)*(1+.11*s);
+        leaf(tipX,tipY,leafSize,dir,silk?rgb(146,164,119,value):rgb(95,133,67,value),a(.18,.32),j%3===0);
+        x=xx;y=yy;
       }
     }
   }
@@ -316,7 +369,7 @@ function drawAtlas(g,size){
     ()=>ivyLeaf(128,216,190,-.019,dark(1.12)),
     ivyMat,
     ()=>{tendril(119,-9,224,3.8,16);tendril(141,-7,173,2.4,13);},
-    fern,moss,nettles,reeds,twig
+    fern,moss,nettles,reeds,willow
   ];
   const span=size*.25;
   tiles.forEach((draw,i)=>{
@@ -359,26 +412,30 @@ function backupAtlas(T){
           rgba[p]=color[0]*value;rgba[p+1]=color[1]*value;rgba[p+2]=color[2]*value;rgba[p+3]=255;
         }
       }
-      if(grass||tile===11||tile===13||tile===15){
-        const count=grass?42:tile===15?6:14;
+      if(grass||tile===11||tile===13){
+        const count=grass?42:14;
         for(let k=0;k<count;k++){
           const side=r()*2-1, h=Math.floor((27+35*r())*(1-.45*side*side));
           const a=32+side*(grass?19:7), b=(grass?11:21)*side+13*r()-6, tone=.69+.52*r();
           let x=a;
           for(let j=1;j<=h;j++){
             x=a+b*(j/h)**1.39;
-            dot(x,j,tone*(.55+.45*j/h),j<h*.45&&tile!==15?1:0);
-            if(!grass&&tile!==15&&j%4===0)dot(x+(j%8?2:-2),j,tone,2);
+            dot(x,j,tone*(.55+.45*j/h),j<h*.45?1:0);
+            if(!grass&&j%4===0)dot(x+(j%8?2:-2),j,tone,2);
           }
           if(tile===3&&k%3===0)dot(x,h,1,1,[238,221,158]);
         }
-      }else if(tile===7||tile===10){
-        for(let k=0;k<(tile===7?8:2);k++){
-          const x=tile===7?5+7*k:21+19*k, len=32+29*r();
+      }else if(tile===7||tile===10||tile===15){
+        for(let k=0;k<(tile===7?8:tile===15?5:2);k++){
+          const x=tile===7?5+7*k:tile===15?8+11*k:21+19*k, len=32+29*r();
           for(let j=1;j<len;j++){
             const mid=x+Math.sin(k+j*.22)*2;
             dot(mid,63-j,.73);
-            if(j%4===2)dot(mid+(j%8===2?2:-2),63-j,.7+.45*r(),2);
+            if(j%4===2){
+              const side=j%8===2?1:-1,tone=.7+.45*r();
+              dot(mid+2*side,63-j,tone,tile===15?1:2);
+              if(tile===15){dot(mid+3*side,62-j,tone);dot(mid+4*side,60-j,tone);}
+            }
           }
         }
       }else if(tile===8){

@@ -95,7 +95,36 @@ function mullion(x,y,w,h,dark=false){
   rect('#383d33',x+w-2,y,2,h);rect('#15181590',x,y+h-3,w,3);
   rect('#f1edcf60',x,y,2,h);rect('#fce9b873',x,y,w,2);
 }
+// A bare pane for the hotel recesses. Physical rails are in the scene;
+// don't bake a second set of mullions into their optics. The broad sky
+// reflection, ghosted tree line, rain tracks and dust can mix across a
+// whole pane or the small pieces remaining in a broken lead.
+function bareGlass(){
+  const sky=g.createLinearGradient(W*.39,0,W*.61,H);
+  for(const [p,c] of [[0,'#a8b7b7'],[.32,'#85999c'],[.64,'#647778'],[1,'#404a45']])sky.addColorStop(p,c);
+  rect(sky,0,0,W,H);
+  const outline=[];
+  for(let i=0;i<42;i++){
+    const u=i/41,x=u*W;
+    outline.push([x,H*(.59+.036*Math.cos(u*7)+.043*Math.sin(u*19)+.016*Math.sin(u*51)+rand(-.011,.013))]);
+  }
+  poly('#18251f3b',[...outline,[W,H],[0,H]]);
+  poly('#baceca20',[[0,H*.17],[W,H*.105],[W,H*.155],[0,H*.252]]);
+  for(let i=0;i<46;i++){
+    const x=rand(0,W),y=rand(-H*.17,H*.78),len=rand(H*.14,H*.82),w=rand(.43,3.8);
+    const stain=g.createLinearGradient(x,y,x+w,y+len);
+    stain.addColorStop(0,'#7f856e20');stain.addColorStop(.41,'#78847754');stain.addColorStop(1,'#49564e00');
+    poly(stain,[[x,y],[x+w,y+14],[x+w*.37,y+len],[x-.22,y+len*.83]]);
+  }
+  for(const [side,p] of [-1,1].entries()){
+    const x=p>0?W:0,j=g.createLinearGradient(x,0,x-p*W*.123,0);
+    j.addColorStop(0,'#2b2c2584');j.addColorStop(1,'#485a4100');rect(j,side?W*.86:0,0,W*.14,H);
+  }
+  grad(['#3637298a','#42443800'],0,H*.88,W,H*.16);
+  grunge(.25);
+}
 function windows(i){
+  if(i===3){bareGlass();return;}
   // Four families: shop, residential, factory sash, boarded shell.
   const pal=[
     ['#70848a','#354245','#1a2326'],['#68757b','#4a4b41','#1e2826'],

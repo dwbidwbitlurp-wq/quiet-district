@@ -47,40 +47,71 @@ def mortar(u,v,c=2):
     lip=clamp(1-abs(sm-.086)*32)*np.sign(((v+.5)%1-.5))
     return joint,lip,j,i
 tiles=[]
-grain=warp(noise(5,300)*.067+noise(24,180)*.047+noise(5,40)*.037+noise(3,15)*.027,
-            octave:=octaves((3.1,1.9,.8,.33,.18),3)*.65)
-grain+=.035*np.sin((y*N+octave)*.63)+noise(N)*.032
-for _ in range(6):
+# Hand-cut pine and oak: wavy grain compresses around the knot, then
+# returns to the longitudinal axis. Almost all the tone is along grain,
+# with only a tiny, uncorrelated pore at the texel scale.
+wood_warp=octaves((3.1,1.9,.8,.33,.18),3)*.65
+small=noise(5,300)*.052+noise(24,180)*.046+noise(5,40)*.041+noise(3,15)*.027
+for _ in range(7):
     dx=(x-rng.uniform()+.5)%1-.5; dy=(y-rng.uniform()+.5)%1-.5
-    rr=np.sqrt((dx*6)**2+(dy*17)**2)
-    grain-=.18*np.exp(-rr**2*4)+.065*np.cos(rr*29)*np.exp(-rr**2*1.35)
-tiles.append(.72+grain+noise(23,200)*.02)
-# Flaked limewash with a dark granular undercoat and hairline crazing.
-rough=norm(octaves())
-cr=cracks(8)
-coat=clamp((rough-.87)*6)
-tiles.append(.77+noise(N)*.04+octaves(freq=8)*.04-.19*coat-.19*cr+.075*ndimage.shift(coat,[1,1],order=0,mode='grid-wrap'))
+    rr=np.sqrt((dx*6.8)**2+(dy*19)**2)
+    small-=.13*np.exp(-rr**2*5)+.058*np.cos(rr*28.3)*np.exp(-rr**2*1.52)
+    wood_warp+=8.7*np.exp(-rr**2*2.7)*np.sign(dy)
+grain=warp(small,wood_warp)
+grain+=.021*np.sin((y*N+wood_warp)*.68)+noise(N)*.02
+wood_damp=clamp(.17+octaves((.38,.29,.15,.09),6,2.4))
+tiles.append(.73+grain+noise(23,200)*.016-.106*wood_damp)
+# Paint islands and a coarse powder coat, with peeling fronts and lime
+# crystals where capillary moisture follows a small fractured joint.
+rough=norm(octaves((1,.81,.61,.36,.25,.13,.076,.036),3))
+fine=noise(N); aggregate=noise(48)
+cr=cracks(9)
+edge=rough+.29*aggregate+.1*fine
+coat=clamp((edge-.552)*3.3)
+curl=clamp(1-abs(edge-.57)*5.5)
+lip=clamp(ndimage.shift(coat,[1,1],order=1,mode='grid-wrap')-coat)
+tiles.append(.785+fine*.021+octaves(freq=8)*.047-.18*coat-.22*cr+.060*curl+.047*lip)
 joint,lip,j,i=mortar(x*8,y*20,2.4)
 brick=rng.uniform(.53,.87,(20,8))[j%20,i%8]+octaves(freq=10)*.062+noise(N)*.05
 tiles.append(brick*(1-joint)+joint*(.41+noise(N)*.062)+lip*.14-octaves(freq=4)*.03)
-# Varied, worn planks with recessed iron nails and bevels.
+# End joints stagger across individual boards, black nail holes hold a
+# narrow rusty halo and chipped arrises brighten along the wet path.
 row=np.floor(y*12).astype(int);off=rng.random(12)[row]; col=np.floor(x*2+off).astype(int)
 u=(x*2+off)%1; v=y*12%1
 d=np.minimum(1-abs(u*2-1),(1-abs(v*2-1))*.18)
-seams=clamp((.011-d)*130)
-bevel=clamp(1-abs(.016-d)*135)*np.sign(.5-v)
-nails=clamp((.009-np.hypot((abs(u-.5)-.475)*2,(abs(v-.5)-.298)*.25))*115)
-tiles.append(.705+grain+rng.uniform(-.09,.075,(12,2))[row,col%2]-.46*seams+.132*bevel-.4*nails)
-tiles.append(.68+octaves(freq=8)*.067+noise(N)*.045+noise(120,4)*.035-.56*cracks(15))
+seams=clamp((.0106-d)*139)
+bevel=clamp(1-abs(.016-d)*122)*np.sign(.5-v)
+nD=np.hypot((abs(u-.5)-.475)*2,(abs(v-.5)-.298)*.25)
+nails=clamp((.0085-nD)*129)
+rust=clamp((.016-nD)*88)-nails*.64
+wash=clamp(.43+octaves((.52,.38,.28,.13,.09),5,4.0))
+splinter=clamp((noise(8,131)+noise(5,38)*.7-2.02)*1.6)*clamp((.21-d)*4.)
+boards=rng.uniform(-.054,.05,(12,2))[row,col%2]
+tiles.append(.738+grain*.83+boards-.359*seams+.094*bevel-.28*nails-.103*rust-.087*wash-.077*splinter)
+# Weak drawn waves in the old glass also appear in enamel. They add the
+# optical variation of rolled glass, not a thick coat of orange dirt.
+waves=noise(13,79)*.013+noise(5,17)*.044
+fog=clamp(.40+octaves((.46,.32,.18,.11),4)+.155*noise(78,5))
+water=noise(127,12)
+tiles.append(.749+waves+noise(N)*.015+.010*water-.142*fog-.245*cracks(10))
 tiles.append(.67+octaves(freq=6)*.06+noise(N)*.043+noise(4,240)*.025-.17*clamp((octaves()-.68)*8))
 tiles.append(.75+octaves(freq=5)*.043+noise(N)*.02+.037*(np.sin(x*147*np.pi*2)+np.sin(y*132*np.pi*2)))
 tiles.append(.69+octaves(freq=12)*.077+noise(N)*.087+noise(64)*.022)
 tiles.append(.76+octaves(freq=2)*.076+noise(115,3)*.044+noise(34,4)*.031-.24*clamp((noise(74,3)+noise(14,3)*.7-1.6)*2))
 joint,lip,j,i=mortar(x*4,y*7,1.5)
 tiles.append(.71+octaves(freq=7)*.055+noise(N)*.045-.3*joint+lip*.09+rng.uniform(-.085,.06,(7,4))[j%7,i%4])
-c=octaves(freq=12)
-a=x*4+y*4; b=x*4-y*4; lead=clamp((.038-np.minimum(abs((a+.5)%1-.5),abs((b+.5)%1-.5)))*35)
-tiles.append(.74+c*.055+noise(6)*.062-.44*lead-.32*cracks(5))
+# Eleven decades of lead came repair. Dark double seams are narrow;
+# broad warped transmission is not correlated with the seams.
+warpU=noise(17,21)*.016+noise(8,10)*.017
+warpV=noise(19,22)*.018+noise(7,12)*.015
+a=x*4+y*4+warpU; b=x*4-y*4+warpV
+dist=np.minimum(abs((a+.5)%1-.5),abs((b+.5)%1-.5))
+lead=clamp((.031-dist)*39)
+edge=clamp((.049-dist)*45)*(1-lead)
+seeds=rng.uniform(-.045,.049,(8,8))
+s=seeds[np.floor((a+.0004)*2).astype(int)%8,np.floor((b+.0004)*2).astype(int)%8]
+transmission=.725+s+.058*octaves(freq=6)+noise(6)*.064+.026*noise(31,35)
+tiles.append(transmission-.40*lead+.061*edge-.25*cracks(4))
 m=norm(octaves(freq=3));tiles.append(.66+m*.16+noise(70)*.04+noise(N)*.045)
 tiles.append(.83+octaves(freq=12)*.033+noise(N)*.025+noise(43,4)*.018)
 tiles.append(.7+octaves(freq=9)*.055+noise(N)*.05-.35*clamp((noise(N)-1.5)*.76)-cracks(4)*.18)
