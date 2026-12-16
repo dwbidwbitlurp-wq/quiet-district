@@ -4,6 +4,7 @@
  * parade. Hooves stay planted in world space throughout the stance phase.
  */
 import {silhouette} from './herd-surface.js';
+import {curveBank} from './contour.js';
 import {neck} from './neck.js';
 import {HOOF_CENTERS} from './ornament.js';
 
@@ -234,7 +235,8 @@ function pose(T,mesh,calf,ground,shadow) {
     moveLegs(p,n,feet,roll,bob,pitch);
     shadow?.write(calf,mesh,height,feet,z);
     const flick=(.5+.5*cos(.63*a))**7;
-    for(let i=TAIL;i<rest.length;i+=3) {
+    // The finer shoulder vertices are appended after the original tail.
+    for(let i=TAIL;i<silhouette.size*3;i+=3) {
       const v=2.347-rest[i+1];
       p[i]+=(.06+.14*walk+.035*cos(1.44*a-v))*v;
       p[i+2]=rest[i+2]+balance+(.105*sin(1.37*a-v)+.20*flick*sin(4.36*a-2*v)+.095*walk*sin(cycle-.3))*v;
@@ -283,6 +285,9 @@ export function buildCrossing(ctx,coatMesh) {
   const distant=(ctx.software||ctx.renderer?.software)?null:distanceMesh(T,adult);
   const calf=new T.Mesh(calfGeometry(adult.geometry),adult.material);
   calf.name='Детёныш';root.add(calf);
+  if(distant&&ctx.quality==='high'){
+    curveBank(T,adult.geometry);curveBank(T,calf.geometry);
+  }
   const shadow=contacts(T,root);
   const first=pose(T,adult,false,ctx.groundHeight,shadow);
   const second=pose(T,calf,true,ctx.groundHeight,shadow);

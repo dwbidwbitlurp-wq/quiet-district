@@ -111,6 +111,25 @@ export function gladeSunbelt(x,y,z) {
   return grass*lane*leaves*(1-smooth(b.core,b.edge,Math.abs(u)));
 }
 
+// A dimmer, softer shoulder where the worn branch opens over the left
+// verge. Its visible light falls on the existing grass tips, not the
+// roots, the actor beyond the trail, or the rest of the crown. The CPU
+// path keeps its original ribbon; this shoulder uses the film depth.
+const BLADE_SHOULDER=Object.freeze({
+  x:6.14,depth:40.09,rx:1.04,rz:1.52,drift:.145,
+  bottom:.60,full:.95,upper:1.27,top:1.62,energy:.91
+});
+export function gladeBladeShoulder(x,y,z) {
+  const b=BLADE_SHOULDER,d=-z-b.depth;
+  if(y<=b.bottom||y>=b.top||Math.abs(d)>=b.rz)return 0;
+  const u=(x-b.x-b.drift*d)/b.rx,v=d/b.rz;
+  const plan=1-smooth(.06,1,u*u+v*v);
+  if(!plan)return 0;
+  const height=smooth(b.bottom,b.full,y)*(1-smooth(b.upper,b.top,y));
+  const dapple=.63+.37*smooth(.17,.85,.51+.35*Math.sin(2.31*x+.97*z)+.115*Math.cos(.74*x-1.6*z));
+  return b.energy*height*plan*dapple;
+}
+
 // The east bank can be read through the haze from the near pond rim.
 // Stop above the waterline and below the skyline: their light and the
 // existing reflections should be identical to the surrounding shore.
@@ -147,6 +166,7 @@ export function canopyShelter(x,y,z) {
 const glslNumber=n=>Number.isInteger(n)?n+'.':String(n);
 const gladeValue=key=>glslNumber(GLADE[key]);
 const beltValue=key=>glslNumber(BELT[key]);
+const bladeValue=key=>glslNumber(BLADE_SHOULDER[key]);
 const parkValue=key=>glslNumber(PARK_REVEAL[key]);
 const glslColor=n=>n.toFixed(7);
 const shaderCall=([a,b,c,d,e,f,g,h,j])=>'vaporStratum(origin,point,distance,vec4('+[a,b,c,d].map(glslNumber).join(',')+'),vec4('+[e,f,g,h].map(glslNumber).join(',')+'),'+glslNumber(j)+')';
@@ -162,7 +182,7 @@ float gladeOpening(vec3 origin,vec3 point){
   return ${gladeValue('opacity')}*gate*(1.-smoothstep(${gladeValue('core')},${gladeValue('edge')},abs(u)))*
     smoothstep(${glslNumber(-GLADE.front)},${glslNumber(-GLADE.depth)},-point.z);
 }
-float gladeSunbelt(vec3 p){
+float gladeSunbeltCore(vec3 p){
   float d=-p.z;
   if(p.y<=${beltValue('low')}||p.y>=${beltValue('top')}||d<=${beltValue('front')}||d>=${beltValue('back')})return 0.;
   float u=p.x-${beltValue('axis')}-${beltValue('drift')}*(d-42.);
@@ -171,6 +191,17 @@ float gladeSunbelt(vec3 p){
   float lane=smoothstep(${beltValue('front')},${beltValue('enter')},d)*(1.-smoothstep(${beltValue('exit')},${beltValue('back')},d));
   float leaves=.48+.52*smoothstep(.17,.83,.5+.48*sin(1.62*p.x+.91*p.z));
   return grass*lane*leaves*(1.-smoothstep(${beltValue('core')},${beltValue('edge')},abs(u)));
+}
+float gladeSunbelt(vec3 p){
+  float core=gladeSunbeltCore(p);
+  float d=-p.z-${bladeValue('depth')};
+  if(p.y<=${bladeValue('bottom')}||p.y>=${bladeValue('top')}||abs(d)>=${bladeValue('rz')}||core>=1.)return core;
+  vec2 v=vec2((p.x-${bladeValue('x')}-${bladeValue('drift')}*d)/${bladeValue('rx')},d/${bladeValue('rz')});
+  float plan=1.-smoothstep(.06,1.,dot(v,v));
+  if(plan<=0.)return core;
+  float tips=smoothstep(${bladeValue('bottom')},${bladeValue('full')},p.y)*(1.-smoothstep(${bladeValue('upper')},${bladeValue('top')},p.y));
+  float leaves=.63+.37*smoothstep(.17,.85,.51+.35*sin(2.31*p.x+.97*p.z)+.115*cos(.74*p.x-1.6*p.z));
+  return mix(core,1.,${bladeValue('energy')}*tips*plan*leaves);
 }
 float parkDryRelief(vec3 p){
   float d=-p.z;

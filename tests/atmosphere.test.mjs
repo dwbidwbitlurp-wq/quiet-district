@@ -82,6 +82,38 @@ test('foliage is deterministic, finite, indexed, bounded by quality, and can be 
   assert.equal(ctx.scene.children.length,0);
   assert.equal(ctx.colliders.filter(c=>c.source==='tree').length,0);
 });
+test('WebGL loss retires both sun targets before the next renderer reuses the same light',()=>{
+  const canvas=new THREE.EventDispatcher();
+  const renderer={isWebGLRenderer:true,domElement:canvas,shadowMap:{},capabilities:{maxTextureSize:2048}};
+  const air=buildAtmosphere({THREE,renderer,scene:new THREE.Scene(),quality:'high'});
+  const shadow=air.sun.shadow;
+  let count=0;
+  function attach(){
+    for(const key of ['map','mapPass']){
+      const n=shadow.mapSize.x;
+      shadow[key]=new THREE.WebGLRenderTarget(n,n);
+      shadow[key].addEventListener('dispose',()=>count++);
+    }
+    shadow.needsUpdate=false;
+  }
+  const lose=()=>canvas.dispatchEvent({type:'webglcontextlost'});
+  attach();lose();lose();
+  assert.equal(count,2);
+  assert.equal(shadow.map,null);
+  assert.equal(shadow.mapPass,null);
+  assert.equal(shadow.needsUpdate,true);
+  assert.equal(renderer.shadowMap.enabled,true);
+  assert.equal(shadow.mapSize.x,2048);
+  air.setQuality('high');attach();
+  air.setQuality('medium');
+  assert.equal(count,4);
+  assert.equal(shadow.mapSize.x,1024);
+  attach();air.setQuality('high');
+  assert.equal(count,6);
+  attach();air.dispose();lose();
+  assert.equal(count,8,'listener detached on disposal');
+});
+
 test('switching a phone to low releases shadow maps even when the requested size is unchanged',()=>{
   const renderer={shadowMap:{},capabilities:{maxTextureSize:1024}};
   const air=buildAtmosphere({THREE,renderer,scene:new THREE.Scene(),quality:'medium'});

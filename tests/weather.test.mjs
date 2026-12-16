@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {SKY_NOISE_SIZE,makeSkyNoise,makeCloudSampler,sampleOvercast,linearByte,SUN_UNIT} from '../dist/atmosphere/weather.js';
-import {canopyShelter,gladeOpening,gladeSunbelt,parkAirWindow,parkDryRelief,localVeil,viewVolume,vaporOpacity,VAPOR_DISPLAY} from '../dist/atmosphere/volume.js';
+import {canopyShelter,gladeOpening,gladeSunbelt,gladeBladeShoulder,parkAirWindow,parkDryRelief,localVeil,viewVolume,vaporOpacity,VAPOR_DISPLAY} from '../dist/atmosphere/volume.js';
 
 test('glade backlight accumulates behind the subject and fades in real space',()=>{
   const eye=[7.085,1.06,-36.95];
@@ -21,6 +21,19 @@ test('glade sunlight catches a small blade-height belt, not the roots or the ani
   assert.ok(gladeSunbelt(5.48,.78,-42)>.35);
   for(const [x,y,z] of [[5.48,.1,-42],[5.48,1.8,-42],[5.48,.78,-48],[1,.78,-42],[5.48,.78,-38]])
     assert.equal(gladeSunbelt(x,y,z),0);
+});
+
+test('soft grass shoulder leaves roots, giraffe and overstory out of the extra light',()=>{
+  const v=gladeBladeShoulder;
+  assert.ok(v(6.14,1.12,-40.09)>.48);
+  assert.ok(v(5.52,1.12,-40.13)>.15,'spread to the left of the original near opening');
+  for(const p of [[6.14,.28,-40.09],[6.14,1.64,-40.09],[7.64,1.12,-40.09],
+    [.84,1.12,-40.09],[6.14,1.12,-43.1],[6.14,1.12,-37.4],[5.79,1.12,-46.5]])
+    assert.equal(v(...p),0,p.join(','));
+  for(let i=0;i<200;i++){
+    const x=5.1+i*.01,a=v(x,1.14,-40.15),b=v(x+.01,1.14,-40.15);
+    assert.ok(a>=0&&a<.92&&Math.abs(a-b)<.023,'continuous low light at '+x);
+  }
 });
 
 test('pond lateral relief is visible from its bank but excludes water, skyline and other views',()=>{

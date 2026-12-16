@@ -10,9 +10,11 @@ const smooth=(a,b,x)=>{const u=clamp((x-a)/(b-a),0,1);return u*u*(3-2*u);};
 // Offset from the gameplay marker to the visible paper. Grip is gentler
 // on the crane than on the exposed corner of a tightly packed notebook.
 const touches={
-  alley:[.063,.093,.233,.96,-5],
+  // The calf's neck above the drawn trees, on the exposed notebook page.
+  alley:[.09377,.10701,.21115,.96,-5],
   home:[.134,.043,-.043,.87,3.8],
-  chapel:[-.115,.104,.035,.56,5.6],
+  // A pencil stroke on the middle line of the folded wing.
+  chapel:[-.14845,.14412,.04876,.56,5.6],
   // The green fingerprint on the top packet, not the table's centre.
   seeds:[.0473,-.0278,.1712,.79,-3.5],
   frames:[0,0,0,0,2.4]

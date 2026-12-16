@@ -47,6 +47,16 @@ export function buildAtmosphere(ctx) {
     renderer.outputColorSpace=T.SRGBColorSpace;
     if(renderer.shadowMap)renderer.shadowMap.type=T.PCFSoftShadowMap;
   }
+  // A restored WebGL context has a new texture manager. Retire the sun
+  // targets before the same LightShadow is used by a second manager.
+  function releaseShadows(){
+    shadow.map?.dispose();
+    shadow.mapPass?.dispose();
+    shadow.map=shadow.mapPass=null;
+    shadow.needsUpdate=true;
+  }
+  const canvas=renderer?.isWebGLRenderer?renderer.domElement:null;
+  canvas?.addEventListener?.('webglcontextlost',releaseShadows);
   function setQuality(q='high') {
     if(!qualityNames.includes(q))q='medium';
     if(q===quality) return;
@@ -58,9 +68,7 @@ export function buildAtmosphere(ctx) {
       // The low and medium profiles share the nominal 1024 size. A change
       // between them must still free the unused colour and depth surfaces.
       if(q==='low'||shadow.mapSize.x!==res){
-        shadow.map?.dispose();
-        shadow.mapPass?.dispose();
-        shadow.map=shadow.mapPass=null;
+        releaseShadows();
         shadow.mapSize.set(res,res);
       }
     }
@@ -134,6 +142,7 @@ export function buildAtmosphere(ctx) {
     scene.remove(env,sun,sun.target);
     if(scene.fog===fog)scene.fog=oldFog;
     scene.background=oldBackground;
+    canvas?.removeEventListener?.('webglcontextlost',releaseShadows);
     shadow.dispose?.();
     sky.dispose();motes.dispose();swifts.dispose();sound.dispose();
     if(flora)flora.dispose();else {atlas.dispose();bark?.dispose();}

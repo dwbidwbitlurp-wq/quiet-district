@@ -206,3 +206,45 @@ test('the reaching fingertip lands on the seed packet’s green print rather tha
   }
   t.diagnostic(samples+' contacts on the actual print, with both glove rigs');
 });
+
+test('a close or oblique grip still points at the notebook drawing and the written wing',t=>{
+  let samples=0;
+  for(const lite of [true,false]){
+    const ctx=makeWorld({quality:lite?'low':'high',software:lite});
+    ctx.mode='clue';ctx.giraffe=ctx.animal;
+    const {player,camera}=ctx,arm=ctx.giraffe.gesture,bend=arm.bend;
+    const take=createPickup(ctx,{animate:()=>({currentTime:0,cancel(){}})});
+    const bag=ctx.street.children.filter(m=>m.name.includes('schoolbag.'));
+    const crane=ctx.interiors.rooms.flatMap(room=>room.children.filter(m=>m.name.startsWith('Paper crane')));
+    const ray=new T.Raycaster(),pad=new T.Vector3();
+    arm.bend=(...args)=>{bend(...args);pad.copy(args[4]);};
+    ctx.scene.updateMatrixWorld(true);
+    for(const [id,r,angle] of [['alley',.95,Math.PI/2],['alley',1.6,0],
+        ['chapel',.95,-Math.PI/2],['chapel',1.6,-13*Math.PI/16]]){
+      const item=ctx.interactables.find(m=>m.id===id);
+      const x=item.x+r*Math.sin(angle),z=item.z+r*Math.cos(angle);
+      assert(isFree(x,z,ctx));
+      for(const crouch of [false,true])for(const [aspect,fov] of [[1.6,64],[390/844,48]]){
+        const height=ctx.groundHeight(x,z)+(crouch?1.06:1.64);
+        player.place({x,z,yaw:angle,pitch:Math.atan2(item.y-height,r)},crouch);
+        assert(canInspect(player,item,ctx));player.syncCamera(ctx.settings);
+        camera.aspect=aspect;camera.fov=screenFov(fov,aspect);camera.updateProjectionMatrix();
+        take.start(item);take.update(1/3);camera.updateMatrixWorld();
+        assert(arm.root.visible);
+        pad.applyMatrix4(arm.root.matrixWorld);
+        ray.set(camera.position,pad.sub(camera.position).normalize());
+        const hit=ray.intersectObjects(id==='alley'?bag:crane,false)[0];
+        if(id==='alley'){
+          assert.equal(hit?.object.material.name,'District / marks');
+          assert(Math.hypot(hit.uv.x*1536-218,(1-hit.uv.y)*1536-1304)<3);
+        }else{
+          // Without a DOM the optional ink is absent. Aim at the actual
+          // folded paper just beneath the middle line of handwriting.
+          assert(hit&&hit.point.distanceTo(new T.Vector3(24.852,1.284,-11.951))<.008);
+        }
+        take.cancel();samples++;
+      }
+    }
+  }
+  t.diagnostic(samples+' grips on the drawing and folded wing');
+});
