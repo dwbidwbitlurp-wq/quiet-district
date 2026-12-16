@@ -1,6 +1,6 @@
 /**
  * Produce three reflection atlases directly from the authored outdoor scene.
- * Five faces × eight sampling points, no extra render pass in the game.
+ * Five faces × ten local points for the fallback without a mirror pass.
  * Shared by the browser exporter and an optional offline WebGL2 renderer.
  */
 import * as T from '../dist/vendor/three.module.js';
@@ -8,8 +8,11 @@ import {buildAtmosphere} from '../dist/atmosphere.js';
 import {buildStreet} from '../dist/street.js';
 import {buildInteriors} from '../dist/interiors.js';
 import {PUDDLES} from '../dist/street/layout.js';
+import {AUX_PROBES} from '../dist/street/water-field.js';
 import {CLUES} from '../dist/engine/story.js';
 
+const views=[...PUDDLES,...AUX_PROBES];
+export const PROBE_COUNT=views.length;
 export const PROBE_SIDE=640;
 const S=PROBE_SIDE, TAU=2*Math.PI;
 const orientations=[
@@ -106,7 +109,7 @@ export async function renderProbes({gl,canvas,save,progress,wait}){
   let done=0;
   const step=async()=>{
     if(gl.isContextLost?.())throw new Error('The WebGL2 context was lost.');
-    await progress?.(++done,orientations.length*PUDDLES.length);
+    await progress?.(++done,orientations.length*PROBE_COUNT);
   };
   try{
     scene.add(camera);
@@ -123,15 +126,15 @@ export async function renderProbes({gl,canvas,save,progress,wait}){
     renderer.toneMapping=T.NoToneMapping;
     renderer.toneMappingExposure=1;
     const small=new Uint8Array(512*1024*3);
-    for(const [i,p] of PUDDLES.entries()){
-      const faces=await capture(ctx,gl,p.x,p.z,p.pond?.059:.099,step);
+    for(const [i,p] of views.entries()){
+      const faces=await capture(ctx,gl,p.x,p.z,(p.pond||p.row) ? .059 : .099,step);
       if(i===0||p.pond){
-        const w=p.pond?2048:1024,h=w/4;
+        const w=2048,h=w/4;
         const pixels=soften(hemisphere(faces,w,h),w,h,p.pond?.88:.81);
         await save(p.pond?'park':'street',w,h,pixels);
       }else{
         const pixels=soften(hemisphere(faces,512,128),512,128,.555);
-        small.set(pixels,512*128*3*(i-1));
+        small.set(pixels,512*128*3*((p.row??i)-1));
       }
     }
     await save('cross',512,1024,small);

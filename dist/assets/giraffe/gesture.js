@@ -71,20 +71,31 @@ function fingers(T,mesh) {
       const [base,len,start,end,z0,curl]=DIGITS[j];
       if(y<base+.003||y>base+len+.004)continue;
       const u=sat((y-base)/len);
-      const cx=start+(end-start)*(u+.1*u*(1-u));
-      const cz=z0+curl*(.26*u+.74*u**2.5);
+      // The thumb splays early and runs almost straight at its tip.
+      // A fifth straight finger would leave the outer seam unbound.
+      const cx=start+(end-start)*(j===4?1-(1-u)**3.6:u+.1*u*(1-u));
+      const cz=z0+curl*(j===4?u**1.18:.26*u+.74*u**2.5);
       const d=(x-cx)**2+(z-cz)**2;
       if(d<best){best=d;digit=j;phase=u;}
     }
-    if(digit>=0)points.push(i,digit,smooth(.05,.87,phase),phase);
+    if(digit>=0){
+      const joint=digit===4?smooth(.045,.057,x)*smooth(.067,.093,y)*smooth(.00049,.00028,best)
+        :smooth(.092,.119,y);
+      points.push(i,digit,smooth(.05,.87,phase)*joint,phase);
+    }
   }
   const data=new Float32Array(points);
   p.setUsage(T.DynamicDrawUsage);n.setUsage(T.DynamicDrawUsage);
   const tension=new Float32Array(5);
   const curl=[.72,.67,.59,.51,.28];
+  const lag=[.136,.064,.007,-.048,-.075];
   return (time,open,hold,grip=0,tip)=>{
+    // Let the index uncurl before the little finger when offering a palm.
+    // A precise pinch on paper uses its own timing and a tracked fingertip.
+    const opening=tip?0:4*open*(1-open);
     for(let i=0;i<5;i++){
-      tension[i]=(1-open)*(.33-.038*i)+.038*sin(time*1.83+i*.81)+.024*hold*cos(time*1.1+i)+grip*curl[i];
+      tension[i]=(1-open)*(.33-.038*i)+.038*sin(time*1.83+i*.81)+.024*hold*cos(time*1.1+i)
+        +grip*curl[i]+opening*lag[i];
     }
     for(let k=0;k<data.length;k+=4){
       const i=data[k],digit=data[k+1],w=data[k+2],u=data[k+3];
@@ -180,6 +191,8 @@ export function buildGesture(ctx,animal,face,lite,makeMesh) {
     root.visible=reach>.001;
     if(!root.visible)return;
     const easeIn=smooth(.45,2.78,age)*(1-smooth(4.12,5.74,age));
+    const contact=smooth(1.7,1.05,nose)*smooth(.73,.995,reach);
+    const cup=contact*smooth(2.42,3.04,age)*(1-smooth(3.57,4.35,age));
     const withdraw=smooth(.92,.44,nose);
     offset+=(withdraw-offset)*(1-Math.exp(-7*dt));
     const proj=cam.projectionMatrix.elements;
@@ -193,13 +206,12 @@ export function buildGesture(ctx,animal,face,lite,makeMesh) {
     across.crossVectors(axis,normal).normalize();
     normal.crossVectors(across,axis).normalize();
     root.quaternion.setFromRotationMatrix(matrix.makeBasis(across,axis,normal));
-    root.rotateY(.125-.21*(1-easeIn)+.025*sin(t*.95));
+    root.rotateY(.125-.21*(1-easeIn)+.025*sin(t*.95)+.044*cup);
     // Follow the lower contour of the muzzle without placing the fingers
     // inside it. A very close encounter needs extra room for the lower lip.
     tip.set(.006,.186,.021).applyQuaternion(root.quaternion).add(root.position);
     const tipY=.5*(1+tip.y*proj[5]/tip.z),tipX=-tip.x*proj[0]/tip.z;
     const mouthY=.5*(1-point.y);
-    const contact=smooth(1.7,1.05,nose)*smooth(.73,.995,reach);
     const pad=.021+.032*smooth(1.18,.54,nose);
     const targetY=-2*tip.z*(mouthY+pad-tipY)/proj[5];
     const targetX=-tip.z*(point.x-.046-tipX)/proj[0];
@@ -230,7 +242,7 @@ export function buildGesture(ctx,animal,face,lite,makeMesh) {
       returning=abs(delta.w)<.999999;
       if(returning)reproject();
     }
-    bend(t,easeIn,hold);
+    bend(t,easeIn,hold,.153*cup);
   }
   return {root,hand,coat,start,update,reframe,bend};
 }

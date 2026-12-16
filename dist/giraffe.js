@@ -6,6 +6,7 @@
 import {body,head,bodyLite,headLite} from './assets/giraffe/surface.js';
 import {hooves,mane,tail,buildFace,HOOF_CENTERS} from './assets/giraffe/ornament.js';
 import {neck,jaw} from './assets/giraffe/neck.js';
+import {dressCoat} from './assets/giraffe/nap.js';
 import {paintCoat} from './assets/giraffe/repair.js';
 import {silhouette} from './assets/giraffe/herd-surface.js';
 import {buildSpoor} from './assets/giraffe/spoor.js';
@@ -62,6 +63,7 @@ function coatMesh(ctx,parent,data,path,name) {
     texture.name='Шерсть / '+path;
   }
   const mesh=new T.Mesh(data.isBufferGeometry?data:decode(T,data),material);
+  dressCoat(ctx,mesh,path,data);
   mesh.name=name;mesh.castShadow=mesh.receiveShadow=true;
   parent.add(mesh);
   return mesh;
@@ -146,7 +148,7 @@ export function buildGiraffe(ctx) {
 
   // Preserve the detailed pose even on the first frozen photo frame.
   // Hysteresis and a focal-length margin avoid toggling at the threshold.
-  let twist=0,breath=0;
+  let twist=0,breath=0,shift=0;
   function visibility() {
     gesture?.reframe();
     if(!distant)return;
@@ -161,7 +163,7 @@ export function buildGiraffe(ctx) {
     if(was===use)return;
     for(const obj of details)obj.visible=!use;
     distant.mesh.visible=use;
-    if(use)distant.pose(tilt,twist,breath,skull,poseTime);
+    if(use)distant.pose(tilt,twist,breath,skull,poseTime,shift);
   }
 
   function update(dt=0,t=0) {
@@ -217,11 +219,23 @@ export function buildGiraffe(ctx) {
       *smooth(6.75,10,range)*(1-alert):0;
     reach=toward(reach,lift,lift>reach?6.25:3.85,step);
     const browse=Math.pow(.5+.5*cos(.245*t+2.17),17)*(1-alert)*(1-reach);
-    const quiet=ctx.settings?.motion===false?.53:1;
-    const breathing=quiet*(.78*sin(t*1.72)+.22*sin(t*2.83+.18));
+    const motion=ctx.settings?.motion!==false,quiet=motion?1:.53;
+    // Let the ribs fill, then release the air in the two soft pulses heard
+    // at 1.88 s and 2.12 s. Absolute age keeps the cues together at 15 Hz.
+    const inhale=motion?smooth(.99,1.69,petTime)*(1-smooth(2.45,3.48,petTime)):0;
+    const exhale=smooth(1.76,1.94,petTime)*(1-smooth(1.94,2.14,petTime))
+      +.67*smooth(2.055,2.19,petTime)*(1-smooth(2.19,2.56,petTime));
+    const idle=quiet*(.78*sin(t*1.72)+.22*sin(t*2.83+.18));
+    breath=idle+(1.03-1.79*smooth(1.80,2.52,petTime)-idle)*inhale;
+    const flare=motion?.11*(1+.87*idle)*(1-inhale)+exhale:0;
+    // Only settle into the hand on an approach from the front or side.
+    // There is no extra framing correction, and the feet stay planted.
+    const nearHand=motion?request*(1-behind)*smooth(1.5,2.41,range)*smooth(4.91,3.81,range):0;
+    const settle=nearHand*smooth(2.39,2.93,petTime)*(1-smooth(3.47,4.27,petTime));
+    const slowBlink=nearHand*smooth(2.78,3.01,petTime)*(1-smooth(3.09,3.42,petTime));
     const yawTarget=turnTarget*(.37*alert+request*(1.12-.32*alert+.055*behind));
     const leanTarget=.026+.126*alert+.26*browse*quiet-.053*reach
-      +bow*(1.72+.055*sin(t*2.12))+.023*quiet*sin(.84*t+.42);
+      +bow*(1.72+.055*sin(t*2.12))+.023*quiet*sin(.84*t+.42)+.012*settle;
     const limit=1.54+.187*request*behind;
     const turnStep=toward(turn,clamp(yawTarget,-limit,limit),active?3.5:2.35,step);
     turn+=clamp(turnStep-turn,-1.49*step,1.49*step);
@@ -235,17 +249,18 @@ export function buildGiraffe(ctx) {
     const lookTarget=swivel*(.72*alert+request*(1-.66*alert))+offer*request;
     const lookStep=toward(gaze,clamp(lookTarget,-2.14-glanceBack,2.16+glanceBack),active?4.8:3.25,step);
     gaze+=clamp(lookStep-gaze,-2.14*step,2.14*step);
-    twist=turn+.048*sin(t*.71)*quiet;breath=breathing;
-    neckMotion(tilt,twist,breathing);
+    twist=turn+.048*sin(t*.71)*quiet;
+    shift=motion?(.024*sin(.55*t+.71)+.011*sin(.89*t-.55))*(1-.48*alert)+.021*request*sin(turn):0;
+    neckMotion(tilt,twist,breath,shift);
     const glance=.103*quiet*sin(.47*t+.76)+.03*sin(t*1.11);
     const nod=-.065+quiet*(.045*sin(.75*t)+.014*sin(t*1.74))+.2*alert+.22*browse
-      +(.31+.285*close+.172*behind)*request-(.735+.034*sin(2.67*t))*reach;
-    skull.rotation.set(.049*quiet*sin(.69*t+.82)-.04*request+.041*reach,
-      gaze+glance*(1-.7*request)+.016*reach,nod,'YZX');
-    if(distant?.mesh.visible)distant.pose(tilt,twist,breath,skull,t);
-    tailMotion(t);
-    faceMotion(t,alert,request);
-    jawMotion(t,request);
+      +(.31+.285*close+.172*behind)*request-(.735+.034*sin(2.67*t))*reach+.027*settle;
+    skull.rotation.set(.049*quiet*sin(.69*t+.82)-.04*request+.041*reach-.033*settle,
+      gaze+glance*(1-.7*request)+.016*reach+.023*settle,nod,'YZX');
+    if(distant?.mesh.visible)distant.pose(tilt,twist,breath,skull,t,shift);
+    tailMotion(t,shift);
+    faceMotion(t,alert,request,inhale,settle,slowBlink);
+    jawMotion(t,request,flare,max(inhale,settle));
     gesture?.update(dt,t,petTime,request);
     if(active && !exhaled && petTime>=1.88) {
       exhaled=true;

@@ -49,28 +49,71 @@ function cells(u,v,n,m=n,seed=9) {
   return {r:Math.sqrt(d1),edge:Math.sqrt(d2)-Math.sqrt(d1),c,id};
 }
 const fields={};
+// Convex, chipped clasts. The nearest point alone is not enough: a fine
+// grain can sit beside a much larger stone. Measure the signed edge of each
+// candidate in a warped cell, then keep the one with the highest relief.
+// Periodic IDs preserve both slope and colour where a repeat crosses a crack.
+function aggregate(u,v,n,m,seed){
+  const tx=u*n,ty=v*m,x=Math.floor(tx),y=Math.floor(ty);
+  let edge=1,lift=0,hue=.5;
+  for(let j=y-1;j<=y+1;j++)for(let i=x-1;i<=x+1;i++){
+    const I=mod(i,n),J=mod(j,m);
+    const dx=tx-(i+.1+.8*rand(I,J,seed));
+    const dy=ty-(j+.1+.8*rand(I,J,seed+1));
+    if(Math.abs(dx)>.58||Math.abs(dy)>.58)continue;
+    const size=rand(I,J,seed+2);
+    const a=dx+dy*(rand(I,J,seed+3)-.5);
+    const b=dy*(.91+.49*rand(I,J,seed+4))-.14*dx;
+    const radius=.064+.309*size*size;
+    const distance=Math.max(Math.abs(a),Math.abs(b),Math.abs(a+b)*.65,Math.abs(a-b)*.783);
+    const value=distance-radius;
+    if(value>=edge)continue;
+    edge=value;
+    lift=sat(.64-.25*(a+b)/radius+.35*size);
+    hue=rand(I,J,seed+5);
+  }
+  return {edge,lift,hue};
+}
+
 fields.asphalt = {
-  w:1152,h:1152,bump:2.9,quality:90,
+  w:1152,h:1152,bump:2.73,quality:90,
   sample(u,v,x,y) {
-    const broad=fbm(u,v,3,3,6,36),detail=fbm(u,v,44,44,4,36);
-    const grit=rand(x,y,28),dust=rand(x,y,17),wear=fbm(u,v,11,11,5,16);
-    const wx=u+.047*(fbm(u,v,7,9,6,53,.59)-.5)+.0032*(grit-.5);
-    const wy=v+.046*(fbm(u,v,7,8,6,42,.61)-.5)+.0031*(dust-.5);
-    const slabs=cells(wx,wy,5,6),chips=cells(wx,wy,15,16,16);
-    const splits=smooth(.3,.72,fbm(u,v,4,4,4,22))*smooth(.027,.002,chips.edge);
-    const fissure=(.007+.041*smooth(.28,.65,wear))*(.45+.84*detail);
-    const breaks=Math.max(smooth(fissure*1.9, fissure*.3, slabs.edge)*(.32+.68*smooth(.27,.53,broad)),splits);
-    const rim=smooth(.02,.001,Math.abs(slabs.edge-2.0*fissure))*(1-breaks)*smooth(.33,.66,wear);
-    const stones=rand(x>>1,y>>1,41)*.53+grit*.47;
-    const wet=smooth(.42,.7,1-broad+detail*.32-.16+grit*.09-.045);
-    const speck=(smooth(.75,.95,stones)-smooth(.23,.05,stones))*32;
-    const gravel=fbm(u,v,121,121,3,54);
-    const tone=146+(broad-.5)*68+(detail-.5)*63+(gravel-.5)*53+(wear-.5)*30+(slabs.c-.5)*10+(grit-.5)*32+speck+13*rim-83*breaks;
-    const dry=[tone+7,tone+3,tone-4], mud=[tone*.65+12,tone*.62+12,tone*.53+12];
-    const c=grad(dry,mud,wet*.81);
-    const moss=smooth(.58,.78,fbm(u,v,5,5,6,117)+grit*.085+breaks*.082);
-    const rgb=grad(c,[92,92,55],moss);
-    const h=.29*wear+.28*detail+.18*gravel+.028*slabs.c-.39*breaks+.050*rim+.038*(grit-.5);
+    // At 6.25 m a texel spans 5.4 mm. Keep binder, flint inclusions,
+    // loose gravel and the broken edges of larger repairs at distinct scales.
+    const broad=fbm(u,v,4,5,6,36),wear=fbm(u,v,8,7,5,16);
+    const binder=fbm(u,v,44,48,4,93,.59),sand=fbm(u,v,122,127,3,39,.63);
+    const fine=rand(x,y,28),dust=rand(x,y,17);
+    const wx=u+.055*(fbm(u,v,6,9,6,53,.59)-.5)+.0041*(binder-.5)+.0017*(fine-.5);
+    const wy=v+.052*(fbm(u,v,7,8,6,42,.61)-.5)+.0043*(sand-.5)+.0015*(dust-.5);
+    const plates=cells(wx,wy,5,7,37),chips=cells(wx,wy,17,15,12);
+    const weather=smooth(.29,.64,wear+.46*(binder-.5)+.29*(sand-.5));
+    const width=.0024+.019*weather*(.58+.91*binder);
+    const crack=smooth(width*1.72,width*.26,plates.edge)*smooth(.224,.512,broad+.31*(wear-.5));
+    const spall=smooth(width*4.8+.006,width*.88,plates.edge)*weather;
+    const pulse=fbm(u,v,4,6,5,178)+.27*(binder-.5);
+    const links=smooth(.499,.747,pulse+spall*.316)*smooth(.033,.004, chips.edge);
+    const cut=Math.max(crack,links*.89);
+    const rim=smooth(.017,.002,Math.abs(plates.edge-2.41*width))*(1-crack)*weather;
+    const chip=aggregate(u+.0013*(binder-.5),v+.0017*(sand-.5),172,165,207);
+    const core=smooth(.085,-.046,chip.edge),lip=smooth(.147,.011,chip.edge)-core;
+    const stone=core*(.41+.81*weather);
+    const freckles=smooth(.78,.97,fine*.56+rand(x>>1,y>>1,41)*.44);
+    const pock=smooth(.19,.035,dust*.67+fine*.33)*(.4+.8*weather);
+    const damp=smooth(.41,.69,1-broad+.24*(binder-.5)+.17*spall);
+    const grit=45*(binder-.5)+56*(sand-.5)+25*(fine-.5)+18*(dust-.5);
+    const gravel=stone*((chip.hue-.42)*67+chip.lift*26)-lip*12;
+    const tone=124+(broad-.5)*53+(wear-.5)*26+(plates.c-.5)*7.4+
+      grit+gravel+freckles*35-pock*36+14*rim-12*spall-65*cut;
+    const iron=fbm(u,v,6,9,5,97);
+    // Warm weathered shoulders and a cooler, washed charcoal binder. Keep
+    // green growth local to moist joints, not a green cast across the road.
+    const warm=smooth(.36,.66,iron+.44*(wear-.5));
+    let rgb=grad([tone-.8,tone+1,tone+1.6],[tone+11,tone+4,tone-5],warm);
+    rgb=grad(rgb,[tone*.73+4,tone*.767+5,tone*.76+6],damp*.68);
+    const moss=smooth(.589,.792,fbm(u,v,12,11,6,117)+fine*.079+spall*.159);
+    rgb=grad(rgb,[tone*.64+13,tone*.68+12,tone*.43+11],moss);
+    const h=.271*wear+.188*binder+.139*sand+.016*plates.c+.076*stone*chip.lift
+      -.014*lip+.049*rim-.061*spall-.228*cut-.049*pock+.051*(fine-.5);
     return [...rgb,h];
   }
 };
@@ -214,13 +257,27 @@ fields.tread = {
   }
 };
 fields.soil = {
-  w:768,h:768,bump:0,quality:87,
+  w:768,h:768,bump:0,quality:89,
   sample(u,v,x,y) {
-    const a=fbm(u,v,5,5,7,19,.58),b=fbm(u,v,14,14,6,61,.64),c=fbm(u,v,55,55,4,5),g=rand(x,y,3);
-    const stones=cells(u+.00213*(c-.5),v+.00173*(b-.5),97,87,9);
-    const pebbles=smooth(.19,.09,stones.r)*smooth(.32,.54,stones.c);
-    const light=(a-.5)*54+(b-.5)*71+(c-.5)*68+(g-.5)*39+18*pebbles;
-    const rgb=add(grad([121,112,84],[85,89,51],smooth(.32,.65,b)),light);
+    const broad=fbm(u,v,4,6,7,19,.58),clods=fbm(u,v,15,14,6,61,.64);
+    const grain=fbm(u,v,56,57,4,5),sand=rand(x,y,3),dust=rand(x,y,26);
+    const wx=u+.024*(clods-.5)+.005*(grain-.5),wy=v+.018*(broad-.5)+.008*(clods-.5);
+    const stones=aggregate(wx,wy,77,64,126);
+    const rock=smooth(.08,-.034,stones.edge)*smooth(.32,.61,broad+.33*(clods-.5));
+    const contact=smooth(.139,.021,stones.edge)*(1-rock);
+    const crust=cells(wx,wy,25,24,17);
+    const joint=smooth(.071,.011,crust.edge)*smooth(.46,.693,clods-.172*(broad-.5));
+    const damp=smooth(.31,.659,1-broad+.27*(grain-.5)+.071*joint);
+    const tuft=fbm(wx,wy,9,12,6,88)+.25*(grain-.5)+.11*(sand-.5);
+    const moss=smooth(.28,.65,tuft-.126*(clods-.5));
+    const light=(broad-.5)*41+(clods-.5)*54+(grain-.5)*67+(sand-.5)*32+(dust-.5)*16;
+    const clay=[122,102,79],green=[91,104,57];
+    let rgb=add(grad(clay,green,moss),light-21*damp-17*joint-16*contact);
+    const ochre=fbm(wx,wy,131,31,3,99,.48);
+    const straw=smooth(.756,.879,ochre+.143*(dust-.5))*smooth(.32,.648,broad);
+    rgb=grad(rgb,add([166,144,89],light*.7),straw*.76);
+    const colour=grad([87,78,67],[172,163,148],stones.hue);
+    rgb=grad(rgb,add(colour,(stones.lift-.64)*44+light*.37-15*damp),rock);
     return [...rgb,0];
   }
 };

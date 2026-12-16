@@ -364,6 +364,7 @@ export async function boot({
   }
   function frame(now){
     if(document.hidden||graphics?.paused){pacer.reset();requestAnimationFrame(frame);return;}
+    input.pollGamepad(now);
     const mode=ctx.mode;
     const ticking=mode==='play'||(mode==='photo'&&input.photoTurning())||mode==='finale'||mode==='title'||
       (mode==='clue'&&pickup.active);

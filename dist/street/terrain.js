@@ -1,5 +1,7 @@
 import {PI,TAU,rng,mix,tint,lerpColor,clamp,tile,smooth} from './forge.js';
 import {PUDDLES,PATHS,localToWorld} from './layout.js';
+import {prepareWater} from './water-shader.js';
+import {coatRoad} from './wet-road.js';
 
 const angle=(a,b)=>Math.atan2(b,a);
 const pond=PUDDLES[PUDDLES.length-1];
@@ -45,10 +47,29 @@ function patch(b,m,col,x,y,z,w,d,r,detail=9,depth=.03,light=1) {
     const a=-TAU*i/detail;
     points.push([x+w*.5*Math.cos(a)*r(.74,1.19),y+r(-.004,.003),z+d*.5*Math.sin(a)*r(.78,1.14)]);
   }
+  // Crumbling patches rise by just a few centimetres. Break the hard
+  // black rim on the walkable street with a sloped lip whose projected
+  // aggregate meets the flat top. A private seed keeps later debris fixed.
+  const bevel=depth>0&&z>-.84&&Math.abs(x)<4.43;
+  const chips=bevel?rng(Math.round((x+44)*18467+(z+30)*9097)):null;
+  const top=bevel?points.map(([u,h,v])=>{
+    const f=chips(.832,.951);
+    return [mix(x,u,f),h+chips(-.004,.003),mix(z,v,f)];
+  }):points;
+  if(bevel)for(const edge of points)edge[1]-=chips(.009,.021);
+  const lip=tint(col,.794),chip=tint(col,.888),bed=tint(col,.47);
   for(let k=0;k<detail;k++){
-    const a=points[k],f=points[(k+1)%detail];
-    b.face(m,col,[[x,y,z],a,f],null,light);
-    if(depth>0) b.face('stone',tint(col,.47),[[a[0],y-depth,a[2]],[f[0],y-depth,f[2]],f,a]);
+    const j=(k+1)%detail,a=points[k],f=points[j];
+    b.face(m,col,[[x,y,z],top[k],top[j]],null,bevel?[light*.84,.84,.84]:light);
+    if(bevel){
+      const strip=[top[k],a,f,top[j]];
+      const uv=strip.map(p=>[p[0]/6.25,-p[2]/6.25]);
+      b.face('asphalt',[col,chip,lip,col],strip,uv,[.84,.92,.89,.84]);
+    }
+    if(depth>0){
+      const side=[[a[0],y-depth,a[2]],[f[0],y-depth,f[2]],f,a];
+      b.face('stone',[bed,bed,lip,chip],side);
+    }
   }
 }
 function baseGround(b,r) {
@@ -99,7 +120,7 @@ function street(b,r) {
       const lane=smooth(4.112,.718,Math.abs(x-.339))*
         smooth(13.034,17.713,z)*smooth(33.63,27.28,z);
       const pale=lerpColor(0xfffffd,0xeef4ff,lane);
-      const light=1+lane*(.396+.062*Math.cos(x*1.12+z*.894));
+      const light=1+lane*(.141+.054*Math.cos(x*1.12+z*.894));
       row.push({p:pl,c:lerpColor(0x8c8272,pale,clamp(tinting)),light});
     }
   }
@@ -379,108 +400,6 @@ function surfaceMotion(b) {
   return {time,active,waves};
 }
 
-function makeLiquid(b,kind,motion) {
-  const T=b.T,deep=kind==='pond';
-  const mat=new T.MeshBasicMaterial({color:deep?0x6f7a58:0xb8b8b5,vertexColors:true});
-  mat.name='District / '+kind;
-  mat.userData.softwareColor=deep?0x6f7855:0xb1b5b6;
-  const {time,active,waves}=motion;
-  mat.userData.softwareRipples=waves;
-  const sky={value:b.texture(deep?'park-reflection':'street-reflection')};
-  const ground={value:b.texture(deep?'soil':'asphalt')};
-  const block={value:deep?null:b.texture('cross-reflection')};
-  sky.value.wrapT=b.T.ClampToEdgeWrapping;
-  mat.userData.softwareReflection=sky.value;
-  mat.userData.softwareBank=ground.value;
-  if(!deep)mat.userData.softwareBlockReflection=block.value;
-  mat.onBeforeCompile=shader=>{
-    shader.uniforms.streetTime=time;
-    shader.uniforms.streetWave={value:waves};
-    shader.uniforms.streetActive=active;
-    shader.uniforms.streetHorizon=sky;
-    shader.uniforms.streetBank=ground;
-    if(!deep)shader.uniforms.streetBlocks=block;
-    shader.vertexShader='attribute float probeIndex; varying vec3 quietWorld, quietProbe;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      '#include <begin_vertex>\nquietWorld=(modelMatrix*vec4(position,1.0)).xyz; quietProbe=vec3(uv,probeIndex);'
-    );
-    shader.fragmentShader='varying vec3 quietWorld, quietProbe; uniform float streetTime, streetActive; uniform vec4 streetWave[5]; uniform sampler2D streetHorizon, streetBank, streetBlocks;\n'+shader.fragmentShader.replace(
-      '#include <color_fragment>',
-      `#include <color_fragment>
-      vec3 eyeRay=normalize(quietWorld-cameraPosition);
-      vec2 uv0=quietWorld.xz;
-      float amount=${deep?'0.0059':'0.00155'};
-      vec3 ripples=normalize(vec3(
-          amount*(sin(uv0.x*6.17+uv0.y*12.1+streetTime*.73)
-                 +sin(uv0.x*18.2+uv0.y*3.5+streetTime*1.04)
-                 +sin(uv0.y*52.7+streetTime*.39)),
-          1.0,
-          amount*(cos(uv0.y*18.9-uv0.x*17.3+streetTime*.87)
-                 +sin(uv0.x*9.39+uv0.y*12.3-streetTime*1.04))));
-      // Surface gradients of the expanding, damped wave packets. The
-      // angular term lights the sun-facing lip, not a white outline.
-      float glint=0.;
-      if(streetActive>.5) {
-        float aa=1.-smoothstep(.043,.106,length(fwidth(uv0)));
-        for(int i=0;i<5;i++){
-          vec4 wave=streetWave[i];
-          float age=streetTime-wave.z;
-          if(wave.w<=0.||age<=0.||age>=1.68)continue;
-          vec2 offset0=uv0-wave.xy;
-          float d2=dot(offset0,offset0);
-          if(d2>2.36||d2<.000003)continue;
-          float d=sqrt(d2),crest=d-.76*age;
-          if(abs(crest)>.213)continue;
-          float weight=wave.w*smoothstep(0.,.068,age)*(1.-smoothstep(.27,1.68,age))*
-            (1.-smoothstep(.026,.157+.032*age,abs(crest)))*aa;
-          vec2 dir=offset0/d;
-          float angle=weight*cos(56.*crest);
-          ripples.xz+=dir*(.036*angle);
-          glint+=.037*angle*dot(dir,vec2(.79,-.61));
-        }
-        ripples=normalize(ripples);
-      }
-      vec3 reflection=reflect(eyeRay,ripples);
-      // Approximate parallax inside a local probe. Near-grazing reflections
-      // pick up nearby windows and wheels, higher rays meet the far facade.
-      vec2 offset=uv0-quietProbe.xy;
-      float travel=${deep?'mix(19.,37.,smoothstep(.06,.32,reflection.y))':'mix(5.5,23.,smoothstep(.083,.31,reflection.y))'};
-      reflection=normalize(reflection*travel+vec3(offset.x,-.063,offset.y));
-      float az=.5+atan(reflection.x,-reflection.z)*.15915494;
-      float el=clamp(asin(clamp(reflection.y,0.,1.))*.63661977,0.008,0.99);
-      // Longitude wraps. A derivative across the cut must represent a
-      // neighbouring texel, not a jump to the opposite side of the atlas.
-      vec2 gx=dFdx(vec2(az,el)),gy=dFdy(vec2(az,el));
-      gx.x-=floor(gx.x+.5);gy.x-=floor(gy.x+.5);
-      vec3 env;
-      ${deep?'env=textureGrad(streetHorizon,vec2(az,el),gx,gy).rgb;':`
-      if(quietProbe.z<.5)env=textureGrad(streetHorizon,vec2(az,el),gx,gy).rgb;
-      else {
-        gx.y*=.125;gy.y*=.125;
-        env=textureGrad(streetBlocks,vec2(az,(8.-quietProbe.z+clamp(el,.019,.981))*.125),gx,gy).rgb;
-      }`}
-      float grazing=1.0-clamp(-dot(eyeRay,ripples),0.,1.);
-      float fresnel=pow(grazing,2.2);
-      vec3 bed=texture2D(streetBank,uv0*vec2(1.,-1.)/${deep?'5.7':'6.25'}).rgb;
-      float grain=dot(bed,vec3(.24,.62,.14));
-      vec3 sediment=texture2D(streetBank,uv0*vec2(.51,-.47)+vec2(.19,.62)).rgb;
-      float fleck=dot(sediment,vec3(.31,.53,.16));
-      float edge=clamp(vColor.r+(.85-vColor.r*.74)*((grain-.214)*2.36+(fleck-.208)*2.14),0.,1.);
-      vec3 silt=${deep?'vec3(.034,.051,.022)':'vec3(.078,.074,.069)'}+sediment*.085;
-      vec3 wetBed=bed*${deep?'vec3(.41,.44,.28)':'vec3(.50,.454,.416)'};
-      // The shallow shore is translucent when viewed from above; deeper
-      // water still carries the skyline at a grazing angle.
-      float skyLight=${deep?'mix(.103,.28,smoothstep(.04,.565,grazing))':'mix(.069,.362,smoothstep(.008,.524,grazing))'};
-      ${deep?'':'silt=mix(silt,wetBed*1.16,.71*(1.-smoothstep(.01,.56,grazing)));'}
-      float dust=${deep?'1.':'clamp(.839+.68*(grain-.213)+.36*(fleck-.223),.63,1.)'};
-      vec3 colour=mix(silt,env*vec3(.94,.99,1.065),dust*(skyLight+(.84-skyLight)*fresnel));
-      diffuseColor.rgb=mix(wetBed,max(vec3(.002),colour+glint*vec3(.89,.979,1.03)),smoothstep(.058,1.,edge));
-      `
-    );
-  };
-  mat.customProgramCacheKey=()=>kind+'-wakes-wrap';
-  b.mats.set(kind,mat);
-}
 // Soil and asphalt run beneath the water. Use that same grain right across
 // the tideline, blending from the unlit, damp bed to the shadowed bank.
 // The two rings already sit 3 mm apart vertically, so no additional
@@ -511,9 +430,9 @@ function makeShore(b,deep){
   b.mats.set(type,mat);
 }
 export function water(b,{soil,road}) {
-  const motion=surfaceMotion(b);
-  makeLiquid(b,'puddle',motion);makeLiquid(b,'pond',motion);
+  prepareWater(b,surfaceMotion(b));
   makeShore(b,true);makeShore(b,false);
+  coatRoad(b);
   const r=rng(1687);
   b.section('water',()=>{
     for(const [index,p] of PUDDLES.entries()){

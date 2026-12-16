@@ -157,8 +157,9 @@ export function tail(T,root,lite) {
   const p=mesh.geometry.attributes.position,rest=p.array.slice();
   p.setUsage(T.DynamicDrawUsage);
   mesh.geometry.boundingSphere=new T.Sphere(new T.Vector3(.13,-.57,0),1.2);
-  return t=>{
+  return (t,shift=0)=>{
     const f=t*1.12, gesture=Math.pow(.5+.5*cos(.75*t+.45),7);
+    mesh.position.z=shift;
     mesh.rotation.x=.114*sin(f-.8)+.39*gesture*sin(4.5*t-.7);
     mesh.rotation.z=.03+.053*sin(f*.93-.8)+.19*gesture;
     for(let i=0;i<rest.length;i+=3) {
@@ -248,11 +249,12 @@ function ear(T,skull,s,lite,material) {
   }
   geo.normalizeNormals();
   mesh.position.set(.03,.094,.102*s);
-  return (t,attention,settle)=>{
-    const phase=t*.84+s*1.25, flick=pow(.5+.5*cos(1.13*t+s*1.77),21);
-    mesh.rotation.y=s*(.091*sin(phase)+.17*attention+.34*flick*sin(9*t+s));
-    mesh.rotation.x=s*(.055*sin(phase-.5)+.095*settle+.32*flick);
-    mesh.rotation.z=.034*sin(phase+.6)-.055*attention;
+  return (t,attention,settle,listen,rest)=>{
+    const phase=t*.84+s*1.25, flick=pow(.5+.5*cos(1.13*t+s*1.77),21)*(1-.73*rest);
+    const forward=listen*(s>0?1:.61);
+    mesh.rotation.y=s*(.091*sin(phase)+.17*attention+.34*flick*sin(9*t+s)-.134*forward);
+    mesh.rotation.x=s*(.055*sin(phase-.5)+.095*settle+.32*flick-.087*forward+.123*rest);
+    mesh.rotation.z=.034*sin(phase+.6)-.055*attention+.063*forward;
   };
 }
 
@@ -462,11 +464,14 @@ export function buildFace(T,skull,lite,ctx) {
   const ears=[ear(T,skull,1,lite,velvet),ear(T,skull,-1,lite,velvet)];
   const eyes=[eye(T,skull,1,lite),eye(T,skull,-1,lite)];
   faceFur(T,skull,lite);
-  return (t,attention,settle)=>{
+  return (t,attention,settle,listen=0,rest=0,slowBlink=0)=>{
     const a=(t+.71*sin(t*.54))%10.1;
     let blink=Math.max(0,1-abs(a-2.53)/.144,1-abs(a-8.28)/.123);
     blink=blink*blink*(3-2*blink);
-    for(const ear of ears)ear(t,attention,settle);
+    // Let the lids linger at the offered hand instead of firing a second
+    // independent idle blink immediately before or after a slow one.
+    blink=Math.max(blink*(1-rest),slowBlink);
+    for(const ear of ears)ear(t,attention,settle,listen,rest);
     for(const eye of eyes)eye(t,blink,attention);
   };
 }

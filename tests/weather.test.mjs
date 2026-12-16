@@ -40,6 +40,15 @@ test('the meadow bank stays beyond the animal; its far, raised skyline is distin
   assert.ok(VAPOR_DISPLAY[0]<VAPOR_DISPLAY[1]&&VAPOR_DISPLAY[1]<231);
 });
 
+test('mist from the eastern ravine does not erase the opposite park shoreline',()=>{
+  const eye=[-5.116,1.64,-42.006],bands=viewVolume(eye[2]);
+  const cast=(x,y,z)=>localVeil(bands,...eye,x,y,z,Math.hypot(x-eye[0],y-eye[1],z-eye[2]));
+  assert.ok(cast(5.3,4.2,-64.4)<.28,'right spires retain edge contrast above the bank');
+  assert.ok(cast(0,2.5,-63)<.12,'the middle row of green trees is not in the ravine');
+  assert.ok(cast(-8,2.5,-73)>.10,'the far pond bank keeps its own fine mist');
+  assert.ok(cast(12,7,-66)>.27,'the deepest portion of the eastern stream is still visible');
+});
+
 test('sky occlusion follows only the established arbor roots and releases toward its tips',()=>{
   const under=canopyShelter(7.7,.06,-38.7);
   assert.ok(under>.7);

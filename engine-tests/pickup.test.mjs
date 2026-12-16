@@ -12,7 +12,7 @@ const poses={
   home:[-8.3,1.64,-26.5,0,-.17],
   chapel:[23.25,1.64,-12,-Math.PI/2,-.23],
   seeds:[12.3,1.64,-26.5,0,-.28],
-  frames:[-16.2,1.64,-25.46,Math.PI/2,.12]
+  frames:[-15.52,1.64,-22.9,Math.atan2(2.86,2.56),.05]
 };
 function stage(lite){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(64,16/9,.045,580);
@@ -102,4 +102,72 @@ test('a folded corner comes up from the projected page on both glove rigs, with 
   }
   t.diagnostic(JSON.stringify({views,samples,minDepth,maxError}));
   assert(minDepth>.045&&maxError<.035);
+});
+
+test('closing the thumb around the page does not turn the leather seam inside out',t=>{
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),surface=new T.Vector3(),normal=new T.Vector3();
+  let samples=0,minArea=1,minDot=1;
+  for(const lite of [false,true]){
+    const {arm,take,target}=stage(lite);
+    const mesh=arm.hand.geometry,idx=mesh.index.array;
+    const {position:p,normal:n}=mesh.attributes;
+    function inspect(i){
+      a.fromBufferAttribute(p,idx[i]);
+      b.fromBufferAttribute(p,idx[i+1]);c.fromBufferAttribute(p,idx[i+2]);
+      surface.crossVectors(b.sub(a),c.sub(a));
+      normal.fromBufferAttribute(n,idx[i]).add(b.fromBufferAttribute(n,idx[i+1]))
+        .add(c.fromBufferAttribute(n,idx[i+2])).normalize();
+      const area=surface.length(),dot=surface.normalize().dot(normal);
+      return {area,dot};
+    }
+    const original=[];
+    for(let i=0;i<idx.length;i+=3){
+      const {area,dot}=inspect(i);
+      if(area>1e-7&&dot>.5&&a.y>.045)original.push([i,area]);
+    }
+    target('alley');take.start(CLUES.find(item=>item.id==='alley'));
+    for(let tick=0;tick<21;tick++){
+      take.update(1/30);
+      if(!arm.root.visible)continue;
+      for(const [i,rest] of original){
+        const {area,dot}=inspect(i);
+        samples++;minArea=Math.min(minArea,area/rest);minDot=Math.min(minDot,dot);
+      }
+    }
+  }
+  t.diagnostic(JSON.stringify({samples,minArea,minDot}));
+  assert(samples>70000&&minArea>.25&&minDot>.2);
+});
+
+test('the sleeve clears a wide lens when reading the satchel at crouching height',t=>{
+  const item=CLUES.find(entry=>entry.id==='alley'),point=new T.Vector3();
+  let closest=2,inside=0;
+  for(const lite of [true,false]){
+    const {arm,camera,take}=stage(lite);
+    const sleeve=arm.coat.geometry.attributes.position;
+    for(const [angle,r,yaw,tilt] of [[Math.PI/2,.38,0,0],[Math.PI/6,.60,-.38,-.24],
+      [Math.PI/3,.5,0,0],[2*Math.PI/3,1.6,-.38,-.24]]){
+      const eye=1.147;
+      camera.position.set(item.x+r*Math.sin(angle),eye,item.z+r*Math.cos(angle));
+      camera.rotation.set(Math.atan2(item.y-eye,r)+tilt,angle+yaw,0,'YXZ');
+      camera.fov=88;camera.aspect=32/9;camera.updateProjectionMatrix();
+      const p=camera.projectionMatrix.elements;
+      take.start(item);
+      assert(take.active);
+      for(let tick=0;tick<36;tick++){
+        take.update(1/60);
+        if(!arm.root.visible)continue;
+        arm.root.updateMatrix();
+        for(let i=0;i<sleeve.count;i++){
+          point.fromBufferAttribute(sleeve,i).applyMatrix4(arm.root.matrix);
+          const z=-point.z;
+          if(Math.abs(point.x*p[0])>=z||Math.abs(point.y*p[5])>=z)continue;
+          closest=Math.min(closest,z);inside++;
+        }
+      }
+      take.cancel();
+    }
+  }
+  t.diagnostic(JSON.stringify({inside,closest}));
+  assert(inside>1000&&closest>.045,'open sleeve on the near plane: '+closest);
 });

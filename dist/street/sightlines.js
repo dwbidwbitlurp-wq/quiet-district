@@ -50,13 +50,14 @@ export function streetVisibility(ctx,root,lod=[]){
   });
   const matrix=new T.Matrix4(),frustum=new T.Frustum(),eye=new T.Vector3();
   const outside=box=>!frustum.intersectsBox(box)||occluded(eye,box);
-  return function visibility(){
+  return function visibility(view=camera){
     // The final camera can differ from the walker's pose in the photo lens
     // and the encounter. Do not rely on a simulation tick for this pass.
-    camera.updateMatrixWorld();
-    eye.setFromMatrixPosition(camera.matrixWorld);
-    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-    const q=ctx.quality==='low'?.62:ctx.quality==='medium'?.81:1;
+    view.updateMatrixWorld();
+    eye.setFromMatrixPosition(view.matrixWorld);
+    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse));
+    // The small reflected image resolves shorter detail ranges than the main eye.
+    const q=view!==camera ? .54 : ctx.quality==='low'?.62:ctx.quality==='medium'?.81:1;
     const sun=ctx.air?.sun;
     const shadow=sun?.castShadow&&(sun.shadow?.needsUpdate||sun.shadow?.autoUpdate||renderer.shadowMap?.needsUpdate);
     for(let j=0;j<jobs.length;j++){

@@ -22,7 +22,7 @@ export function createPickup(ctx,card) {
   const arm=ctx.giraffe?.gesture;
   const ray=new T.Vector3(),goal=new T.Vector3(),tip=new T.Vector3();
   const axis=new T.Vector3(),across=new T.Vector3(),normal=new T.Vector3();
-  const shoulder=new T.Vector3(.232,-.277,.016),basis=new T.Matrix4();
+  const shoulder=new T.Vector3(),basis=new T.Matrix4();
   let age=0,strength=0,depth=0,turn=0,fold=null;
 
   function cancel(){
@@ -41,6 +41,11 @@ export function createPickup(ctx,card) {
     depth=-ray.z;
     if(depth<=cam.near)return;
     ray.multiplyScalar(1/depth);
+    // At arm's length or looking up from a crouch, bring the elbow forward
+    // and down. This keeps the raised sleeve out of even an ultrawide lens
+    // without changing the fingertip target or the camera's near plane.
+    const tuck=1-smooth(.72,1.44,depth)*(1-smooth(-.04,.36,ray.y));
+    shoulder.set(.24+.014*tuck,-.31-.05*tuck,-.052-.109*tuck);
     const projection=cam.projectionMatrix.elements;
     const x=ray.x*projection[0],y=ray.y*projection[5];
     // A picture on a wall or a note examined out of the corner of the eye

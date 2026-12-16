@@ -830,8 +830,8 @@ function tannery(b,r){
       return .965+above*(.069+.20*along);
     };
     course.push([[-.042,0x645343],[.144,0x917953],[damp,0xb6a78e],
-      [damp+.324,0xd7c8af],[1.274,0xe2d3bb],[1.76,0xe5d6c1],[2.329,0xe9ddc6],
-      [2.77,0xe8ddc8],[3.491,0xe7ddc9],[5.024,0xe0d5c1],[5.888,0xbfb5a1]]
+      [damp+.324,0xd5cbbc],[1.274,0xe0d7ca],[1.76,0xe3dfd8],[2.329,0xe5e2e0],
+      [2.77,0xe3e0de],[3.491,0xe0ddd3],[5.024,0xddd4ca],[5.888,0xbfb5a1]]
       .map(([y,c])=>[[-16,y,z],c,wrap(y)]));
   }
   for(let i=0;i<n;i++)for(let j=0;j<course[i].length-1;j++){
@@ -843,7 +843,7 @@ function tannery(b,r){
     b.box('stone',0xb1a081,0,5.16,.038,6.593,.246,.186,61);
     b.box('stone',0x988768,0,5.412,.04,6.677,.125,.237,61);
     b.box('stone',0xccb894,0,5.796,.073,6.707,.239,.36,61);
-    b.pane('ghost',0xf3eee1,.636,1.927,.008,2.806,1.684,tile(0),1.55);
+    b.pane('ghost',0xf3f1ef,.636,1.927,.008,2.806,1.684,tile(0),1.55);
     b.pane('stain',0x918b73,-.235,.488,.003,5.519,.886,tile(6).reverse());
     b.pane('stain',0x81785b,1.803,.463,.004,.954,.826,tile(13).reverse());
     b.pane('stain',0x90885d,-.374,.353,.001,1.771,.657,tile(14));
@@ -978,17 +978,36 @@ function ironYard(b,r){
   });
   b.bound(-21.15,-15.976,-18.96,-10.59);
   b.at(-17.315,.022,-15.982,.057,()=>{
-    b.box('metal',0x55738b,0,.552,0,1.968,1.107,1.97,31);
-    b.box('flat',0x202724,0,1.665,0,1.864,1.231,1.869);
+    // Same foundation and barred enclosure. A divided service door and
+    // pressed canopy give the old booth a dark but readable silhouette
+    // through the near fence instead of three identical blue boxes.
+    b.box('metal',0x52636c,0,.552,0,1.968,1.107,1.97,31);
+    b.box('flat',0x202724,0,1.665,0,1.864,1.231,1.869,31);
     for(let i=0;i<4;i++)b.at(0,0,0,PI*.5*i,()=>{
-      b.pane('glass',0x758289,0,1.657,.95,1.677,1.133,uvRect(.07,.1,.79,.94));
-      for(const nx of [-.937,0,.937])b.box('metal',0x687782,nx,1.671,.944,.088,1.352,.087,29);
-      b.box('metal',0x4e5e67,0,1.037,.977,2.032,.087,.141,61);
+      if(i===1){
+        b.pane('glass',0x6a7777,-.467,1.678,.952,.735,1.067,uvRect(.082,.104,.416,.949));
+        b.pane('glass',0x56676d,.453,1.814,.954,.711,.742,uvRect(.48,.219,.883,.838));
+      }else b.pane('glass',0x647477,0,1.657,.95,1.677,1.133,uvRect(.07,.1,.79,.94));
+      for(const nx of [-.937,0,.937]){
+        const middle=i===1&&nx===0;
+        b.box('metal',middle?0x778484:0x5e6d70,nx,1.671,.944,middle?.107:.088,1.352,.087,middle?13:29);
+      }
+      b.box('metal',0x495657,0,1.037,.977,2.032,.087,.141,61);
     });
-    b.box('metal',0x536e80,0,2.342,0,2.382,.203,2.358);
-    b.box('metal',0x506775,0,2.471,0,2.256,.08,2.255);
-    b.box('metal',0x80969e,0,2.422,0,2.396,.042,2.377);
-    b.box('metal',0x817562,.784,2.592,.187,.149,.257,.173);
+    const outline=[[-.893,-1],[.886,-1],[1,-.838],[1,.815],
+      [.883,1],[-.889,1],[-1,.828],[-1,-.815]];
+    const rim=(y,w,d,bow)=>outline.map(([x,z])=>[x*w,y-bow*(.48*z+.52*z*z),z*d]);
+    const bottom=rim(2.2405,1.046,1.045,0);
+    const lip=rim(2.394,1.198,1.1885,.022);
+    const crown=rim(2.506,1.061,1.019,.011);
+    b.face('metal',0x343b3c,bottom);
+    b.face('metal',0x6d7575,[...crown].reverse());
+    for(let i=0;i<outline.length;i++){
+      const j=(i+1)%outline.length;
+      b.face('metal',[0x3e474b,0x697b7d,0x5d686b,0x3e4749],[bottom[i],lip[i],lip[j],bottom[j]]);
+      b.face('metal',[0x677577,0x748385,0x718082,0x637277],[lip[i],crown[i],crown[j],lip[j]]);
+    }
+    b.box('metal',0x756c5b,.784,2.592,.187,.149,.257,.173,21);
     stationDial(b,.784,2.866,.187,1.161,1.016);
     b.at(1.007,.592,.073,PI*.5,()=>{
       b.box('metal',0x7d8277,0,0,0,.927,.599,.046,31);

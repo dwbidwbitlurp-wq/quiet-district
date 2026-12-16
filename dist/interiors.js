@@ -35,6 +35,7 @@ const common=`
 const functions=`
   uniform sampler2D chapelAtlas;
   uniform float roomLamp;
+  uniform vec3 roomAxis;
   uniform float roomFine;
   ${roomShadeGLSL}
   // 4x4 atlas with 8-pixel periodic padding, landscape mapping + mips.
@@ -427,7 +428,7 @@ const surface=`
     if(roomLamp>.001 && (m<16.||m==21.)){
       vec3 look=mat3(viewMatrix)*V;
       float radius=length(cameraPosition-p);
-      float aperture=smoothstep(.868,.988,look.z)*(1.-smoothstep(11.4,16.9,radius));
+      float aperture=smoothstep(.868,.988,dot(look,roomAxis))*(1.-smoothstep(11.4,16.9,radius));
       float flood=((1.-smoothstep(.0,3.8,radius))*.034);
       float lamp=roomLamp*(5.1*aperture+.09)/(1.+radius*radius*.225)+flood;
       float facing=max(0.,dot(N,V));
@@ -474,6 +475,7 @@ function surfaceMaterial(T,ctx){
   const atlas={value:fallback};
   const m=new T.MeshBasicMaterial({side:T.DoubleSide, vertexColors:true});
   m.userData.roomLamp={value:0};
+  m.userData.roomAxis={value:ctx.flashlight?.axis||new T.Vector3(0,0,1)};
   m.userData.roomFine={value:1};
   m.userData.roomWind={value:new T.Vector2()};
   m.userData.roomShadow={value:null};
@@ -493,10 +495,11 @@ function surfaceMaterial(T,ctx){
     if(software)m.userData.softwareRoomAtlas=original;
   }
   m.name='Historic rooms · projected window light';
-  m.customProgramCacheKey=()=> 'quiet-rooms-v11';
+  m.customProgramCacheKey=()=> 'quiet-rooms-v12';
   m.onBeforeCompile=shader=>{
     shader.uniforms.chapelAtlas=atlas;
     shader.uniforms.roomLamp=m.userData.roomLamp;
+    shader.uniforms.roomAxis=m.userData.roomAxis;
     shader.uniforms.roomFine=m.userData.roomFine;
     shader.uniforms.roomWind=m.userData.roomWind;
     shader.uniforms.roomShadow=m.userData.roomShadow;
@@ -899,15 +902,16 @@ function decoration(ctx,T,group,material,seed){
     m.userData.roomPrint=true;
     m.visible=false;
     if(tint!==0xffffff&&!software){
-      m.customProgramCacheKey=()=> 'quiet-archive-v1';
+      m.customProgramCacheKey=()=> 'quiet-archive-v2';
       m.onBeforeCompile=shader=>{
         shader.uniforms.roomLamp=material.userData.roomLamp;
+        shader.uniforms.roomAxis=material.userData.roomAxis;
         shader.vertexShader='varying vec3 archiveView;\n'+shader.vertexShader
           .replace('#include <project_vertex>','#include <project_vertex>\n archiveView=mvPosition.xyz;');
-        shader.fragmentShader='varying vec3 archiveView; uniform float roomLamp;\n'+shader.fragmentShader
+        shader.fragmentShader='varying vec3 archiveView; uniform float roomLamp; uniform vec3 roomAxis;\n'+shader.fragmentShader
           .replace('#include <map_fragment>',`
             #include <map_fragment>
-            float cone=smoothstep(.868,.988,normalize(-archiveView).z);
+            float cone=smoothstep(.868,.988,dot(normalize(-archiveView),roomAxis));
             diffuseColor.rgb*=1.+roomLamp*8.*cone/(1.+dot(archiveView,archiveView)*.19);
           `);
       };
@@ -3283,7 +3287,6 @@ export function buildInteriors(ctx) {
     const moving=ctx.settings?.motion!==false&&ctx.quality!=='low';
     surface.userData.roomWind.value.set(t,moving?1:0);
     for(const animate of dust)animate(dt,ctx.quality,moving);
-    surface.userData.roomLamp.value=ctx.flashlight?.visible?1:0;
     surface.userData.roomFine.value=ctx.quality==='low'?0:ctx.quality==='medium'?.67:1;
     visibility();
   }
@@ -3291,6 +3294,7 @@ export function buildInteriors(ctx) {
   // Never rely on matrixWorldInverse from the previous frame: turning at a
   // door must reveal a room in the very first frame through the opening.
   function visibility(){
+    surface.userData.roomLamp.value=ctx.flashlight?.visible?1:0;
     const camera=ctx.camera,p=camera?.position;
     if(!p)return;
     const cull=camera.isPerspectiveCamera&&p.y<4.2&&(!camera.parent||camera.parent.isScene);

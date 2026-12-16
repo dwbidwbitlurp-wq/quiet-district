@@ -1,4 +1,5 @@
 import {clamp} from './physics.js';
+import {createGamepad} from './gamepad.js';
 const $ = id => document.getElementById(id);
 const MOVEMENT = new Set([
   'KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight',
@@ -24,6 +25,7 @@ export function steer(x){
 export function bindInput(ctx, action) {
   const view = ctx.renderer.domElement;
   const keys = new Set(), pad = $('joystick'), thumb = $('stick-thumb');
+  const stickController=createGamepad(()=>globalThis.navigator?.getGamepads?.());
   let drag = null, stickID = null, baseX = 0, baseY = 0, range = 1;
   let sx = 0, sy = 0, runToggle = false, didLock = false;
   let ignoreEscapeUntil = 0, requestedLock = 0, pending = false;
@@ -46,6 +48,7 @@ export function bindInput(ctx, action) {
   };
   function reset() {
     keys.clear();
+    stickController.reset();
     if (drag && view.hasPointerCapture?.(drag.id)) view.releasePointerCapture(drag.id);
     drag = null;
     clearStick();
@@ -164,6 +167,8 @@ export function bindInput(ctx, action) {
   // center and drag coordinates are then invalid, even without cancellation.
   if(globalThis.screen?.orientation?.addEventListener)screen.orientation.addEventListener('change',reset);
   else window.addEventListener('orientationchange',reset);
+  window.addEventListener('gamepadconnected',stickController.reconnect);
+  window.addEventListener('gamepaddisconnected',stickController.reconnect);
   window.addEventListener('blur', () => {
     reset();
     if (ctx.mode === 'play') action('pause');
@@ -237,14 +242,47 @@ export function bindInput(ctx, action) {
   });
   function sample() {
     const held = key => keys.has(key) ? 1 : 0;
+    const p=stickController.sample();
     return {
-      right:(ctx.settings.steering?0:sx) + held('KeyD') - held('KeyA'),
-      forward:sy + Math.max(held('KeyW'),held('ArrowUp')) - Math.max(held('KeyS'),held('ArrowDown')),
-      turn:held('ArrowLeft') - held('ArrowRight') + (ctx.settings.steering?steer(sx):0),
-      tilt:held('PageUp') - held('PageDown'),
-      run:runToggle || keys.has('ShiftLeft') || keys.has('ShiftRight')
+      right:(ctx.settings.steering?0:sx) + held('KeyD') - held('KeyA') + p.right,
+      forward:sy + Math.max(held('KeyW'),held('ArrowUp')) - Math.max(held('KeyS'),held('ArrowDown')) + p.forward,
+      turn:held('ArrowLeft') - held('ArrowRight') + (ctx.settings.steering?steer(sx):0) + p.turn,
+      tilt:held('PageUp') - held('PageDown') + p.tilt,
+      run:runToggle || keys.has('ShiftLeft') || keys.has('ShiftRight') || p.run
     };
   }
-  const photoTurning=()=>keys.has('ArrowLeft')||keys.has('ArrowRight')||keys.has('PageUp')||keys.has('PageDown');
-  return {sample,reset,requestLock,unlock,locked,updateLookLabel,photoTurning};
+  function pollGamepad(now) {
+    const intent=stickController.poll(now,ctx.mode,ctx.settings);
+    if(!stickController.connected)return;
+    // An open photo or graphics dialog must still own its buttons; a
+    // controller press must not discard a picture or resume in the back layer.
+    const printOpen=document.querySelector?.('#print-sheet[open]');
+    const albumOpen=document.querySelector?.('#album-sheet[open]');
+    if(printOpen||albumOpen||document.querySelector?.('#graphics-pause[open]')){
+      stickController.maskMotion();
+      if(intent==='back'){
+        // Back always goes through that dialog's existing handler. If a
+        // replace/remove prompt is displayed, dismiss only the prompt.
+        if(printOpen)$($('print-prompt')?.hidden?'print-back':'print-keep')?.click();
+        else if(albumOpen)$('album-close')?.click();
+      }
+      return;
+    }
+    if(!intent)return;
+    if(intent==='menuUp'||intent==='menuDown'){
+      const key=intent==='menuUp'?'ArrowUp':'ArrowDown';
+      const target=document.activeElement||document;
+      target.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key,code:key}));
+    }else if(intent==='menuChoose'){
+      if(ctx.mode==='finale')$('roam')?.click();
+      else if(document.activeElement?.matches?.('button:not(:disabled)'))document.activeElement.click();
+      else if(ctx.mode==='pause')$('resume')?.click();
+      else if(ctx.mode==='title'&&!$('title-actions').hidden)$('start')?.click();
+    }else if(intent==='mapGuide'){
+      document.querySelector?.('.qd-journal[open] .qd-guide:not([hidden])')?.click();
+    }else action(intent);
+  }
+  const photoTurning=()=>keys.has('ArrowLeft')||keys.has('ArrowRight')||keys.has('PageUp')||keys.has('PageDown')
+    ||!!(stickController.sample().turn||stickController.sample().tilt);
+  return {sample,reset,requestLock,unlock,locked,updateLookLabel,photoTurning,pollGamepad};
 }

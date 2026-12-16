@@ -1,4 +1,5 @@
 import {glaze,homeGlaze} from './chapel.js';
+import {INLET,PIER,readWind} from '../street/water-field.js';
 import {PUDDLES} from '../street/layout.js';
 import {shadeAt} from './sun.js';
 import {TILE} from './surface.js';
@@ -25,8 +26,8 @@ function skyAt(sky,x,y,z) {
     ((a>>>16)&255)*aa+((b>>>16)&255)*bb+((c>>>16)&255)*cc+((d>>>16)&255)*dd);
 }
 const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
-// Five independent waves per visible water pixel. One small periodic table
-// keeps their phase stable over a long walk while avoiding five transcendentals.
+// A small angular table keeps the breeze and dispersive wake phase stable
+// over long walks without transcendentals inside the pixel loop.
 const waves=new Float32Array(8192),phaseScale=waves.length/(2*Math.PI);
 for(let i=0;i<waves.length;i++)waves[i]=Math.sin(i/phaseScale);
 const sin=v=>waves[Math.floor(v*phaseScale+.5)&8191];
@@ -61,7 +62,7 @@ function rippleField(mat,t,x,z) {
     const stretch=1/(width-.026);
     for(let i=0;i<1024;i++){
       const d=Math.sqrt(data[k+2]+(i+.5)*step),crest=d-radius;
-      field.slopes[offset+i]=gain*(1-ease((Math.abs(crest)-.026)*stretch))*cos(56*crest)/d;
+      field.slopes[offset+i]=gain*(1-ease((Math.abs(crest)-.026)*stretch))*cos(crest*(55-46*crest))/d;
     }
     k+=7;
     if(k===data.length)break;
@@ -105,10 +106,52 @@ function filterProbe(map,u,row,probe){
   return blendPair(blendPair(data[x0+y0],data[x1+y0],h),
     blendPair(data[x0+y1],data[x1+y1],h),v);
 }
-function reflectWater(mat,sky,rx,ry,rz,x,z,deep,probe,coverage,t,field,pixel,still) {
-  const wave=deep?.0059:.00155;
-  let nx=wave*(sin(x*6.17+z*12.1+t*.73)+sin(x*18.2+z*3.5+t*1.04)+sin(z*52.7+t*.39));
-  let nz=wave*(cos(z*18.9-x*17.3+t*.87)+sin(x*9.39+z*12.3-t*1.04));
+function sampleReflection(map,rx,ry,rz,strip,still){
+  const X=Math.abs(rx),Z=Math.abs(rz);
+  const unit=X>Z?.25-angles[(16384*Z/X+.5)|0]:angles[(16384*X/Z+.5)|0];
+  const az=rz>0?.5-unit:unit;
+  const u=(rx<0?.5-az:.5+az)*map.w;
+  const xz=Math.sqrt(rx*rx+rz*rz);
+  const v=ry<=0?1:ry>xz?4*angles[(16384*xz/ry+.5)|0]:1-4*angles[(16384*ry/xz+.5)|0];
+  const row=(strip?(strip-1+Math.max(.019,Math.min(.981,v)))*.125:v)*map.h;
+  return still||map.w<=256?filterProbe(map,u,row,strip):
+    map.data[Math.min(map.hm,row|0)*map.w+((u|0)&map.wm)];
+}
+const channels=new Float32Array(4);
+function waterLight(c){
+  return encode[c>=1?4096:c<.002?8:Math.round(c*4096)];
+}
+// In opaque water the bed has already disappeared. Evaluate the same
+// linear-space Fresnel curve with a representative deep-water silt colour,
+// once per incidence angle. A low-power preview needs just three reads.
+// The printed photograph always uses the fully filtered wet bed below.
+const volume=new Uint8Array(3*128*256);
+for(let i=0;i<128;i++){
+  const g=i/127,coat=.047+.36*g+.422*g**5;
+  for(let c=0;c<256;c++){
+    const p=(i<<8)+c,reflected=coat*decode[c];
+    volume[p]=waterLight(.028*(1-coat)+.919*reflected);
+    volume[p+32768]=waterLight(.057*(1-coat)+.963*reflected);
+    volume[p+65536]=waterLight(.036*(1-coat)+.988*reflected);
+  }
+}
+function swiftVolume(env,dot,shade,glint){
+  const i=((clamp(1+dot)*127+.5)|0)<<8;
+  const r=volume[i+(env&255)];
+  const g=volume[32768+i+(env>>>8&255)];
+  const b=volume[65536+i+(env>>>16&255)];
+  if(!shade&&!glint)return 0xff000000|(b<<16)|(g<<8)|r;
+  const occlusion=1-shade*.363;
+  return pack(r*occlusion+glint*272,g*occlusion+glint*264,b*occlusion+glint*276);
+}
+function reflectWater(mat,sky,rx,ry,rz,x,z,deep,probe,coverage,t,field,pixel,still,compact) {
+  const size=pixel*(1+1/Math.max(.01,Math.abs(ry)));
+  const fine=compact?0:1-ease((size-.013)/.059),phase=(t%1024)/1024;
+  readWind(channels,x,z,phase,fine);
+  const breeze=.777+.211*sin(x*.921+z*.473+phase*144.513262+1.23*channels[0]);
+  const wave=breeze*(deep?.26+.74*ease((coverage-.14)/.67):.194*(.19+.81*ease((coverage-.19)/.78)));
+  let nx=wave*(.036*channels[0]+.019*fine*channels[2]);
+  let nz=wave*(.036*channels[1]+.019*fine*channels[3]);
   let glint=0;
   if(field&&x>=field.left&&x<=field.right&&z>=field.top&&z<=field.bottom){
     const data=field.data;
@@ -120,7 +163,7 @@ function reflectWater(mat,sky,rx,ry,rz,x,z,deep,probe,coverage,t,field,pixel,sti
       u+=dx*slope;v+=dz*slope;
     }
     if(u||v){
-      const aa=1-ease((pixel*(1+1/Math.max(.01,Math.abs(ry)))-.043)/.063);
+      const aa=1-ease((size-.043)/.063);
       nx+=u*.036*aa;nz+=v*.036*aa;
       glint=(.79*u-.61*v)*.037*aa;
     }
@@ -130,49 +173,79 @@ function reflectWater(mat,sky,rx,ry,rz,x,z,deep,probe,coverage,t,field,pixel,sti
   const lift=-2*dot/(1+nx*nx+nz*nz);
   rx=rx*inv+nx*lift;ry=ry*inv+lift;rz=rz*inv+nz*lift;
   const src=PUDDLES[probe];
-  if(src){
-    const travel=deep?19+18*ease((ry-.06)/.26):5.5+17.5*ease((ry-.083)/.227);
-    rx+=(x-src.x)/travel;ry-=.063/travel;rz+=(z-src.z)/travel;
-  }
   const block=!deep&&probe>0&&mat?.reflectionBlocks;
   const map=block||mat?.reflection;
-  let env;
+  let env,localShade=0;
   if(map){
-    const X=Math.abs(rx),Z=Math.abs(rz);
-    const unit=X>Z?.25-angles[(16384*Z/X+.5)|0]:angles[(16384*X/Z+.5)|0];
-    const az=rz>0?.5-unit:unit;
-    const u=(rx<0?.5-az:.5+az)*map.w;
-    const xz=Math.sqrt(rx*rx+rz*rz);
-    const v=ry<=0?1:ry>xz?4*angles[(16384*xz/ry+.5)|0]:1-4*angles[(16384*ry/xz+.5)|0];
-    const row=(block?(probe-1+Math.max(.019,Math.min(.981,v)))*.125:v)*map.h;
-    env=still||map.w<=256?filterProbe(map,u,row,block?probe:0):
-      map.data[Math.min(map.hm,row|0)*map.w+((u|0)&map.wm)];
+    const travel=deep?19+18*ease((ry-.06)/.26):5.5+17.5*ease((ry-.083)/.227);
+    env=sampleReflection(map,rx+(src?(x-src.x)/travel:0),ry-(deep?.047:.081)/travel,
+      rz+(src?(z-src.z)/travel:0),block?probe:0,still);
+    if(deep&&mat.reflectionBlocks){
+      // A low ray toward the bridge or jetty meets the nearby masonry
+      // before reaching the central park probe. Preserve the open sky.
+      let local,hit,weight;
+      if(x< -18){
+        local=INLET;
+        const near=x+25.15;
+        hit=Math.max(.01,near)/Math.max(.06,-rx);
+        weight=(1-ease((hit*ry-1.13)/.46))*ease((-rx-.04)/.27)*ease((near+.23)/.35)*
+          (1-ease((Math.abs(z+49.58+rz*hit)-2.53)/1.73));
+        localShade=(1-ease((Math.abs(x+26.388)-1.07)/.7))*(1-ease((Math.abs(z+49.66)-1.02)/.57));
+      }else if(x< -9&&z> -51){
+        local=PIER;
+        const dx=x+14.08,dz=z+45.44;
+        const sx=rx>=0?Math.max(.001,rx):Math.min(-.001,rx);
+        const sz=rz>=0?Math.max(.001,rz):Math.min(-.001,rz);
+        const x0=(-1.10-dx)/sx,x1=(1.10-dx)/sx,z0=(-1.59-dz)/sz,z1=(1.59-dz)/sz;
+        hit=Math.max(.01,Math.min(x0,x1),Math.min(z0,z1));
+        weight=ease((Math.min(Math.max(x0,x1),Math.max(z0,z1))-hit+.12)/.24)*(1-ease((hit*ry-.21)/.28));
+        localShade=1-ease((Math.max(Math.abs(dx)-1.10,Math.abs(dz)-1.59)+.04)/.46);
+      }
+      if(local&&weight>.001){
+        const nearby=sampleReflection(mat.reflectionBlocks,x-local.x+hit*rx,hit*ry-.047,z-local.z+hit*rz,local.row,still);
+        env=blendPair(env,nearby,Math.round(256*weight));
+      }
+    }
   }else env=skyAt(sky,rx,ry,rz);
-  const bank=mat?.bank,repeatSize=deep?5.7:6.25;
+
+  if(compact&&deep&&coverage>=.97)return swiftVolume(env,dot,localShade,glint);
+  const bank=mat?.bank,repeatSize=deep?5.7:6.25,drift=deep?.58:.13;
   const bed=bank?repeat(bank,x/repeatSize,z/repeatSize):0x817d76;
-  const sediment=bank?repeat(bank,x*.51+.19,z*.47-.62):bed;
-  const grain=decode[bed&255]*.24+decode[(bed>>>8)&255]*.62+decode[(bed>>>16)&255]*.14;
-  const fleck=decode[sediment&255]*.31+decode[(sediment>>>8)&255]*.53+decode[(sediment>>>16)&255]*.16;
-  const edge=ease((coverage+(.85-coverage*.74)*((grain-.214)*2.36+(fleck-.208)*2.14)-.058)/.942);
-  const fresnel=clamp(1+dot);
-  const dust=deep?1:Math.max(.63,Math.min(1,.839+.68*(grain-.213)+.36*(fleck-.223)));
-  // A near-vertical look reveals the road under a thin film of water.
-  // Looking down the street still favours the reflected façades.
-  const shallow=deep?0:1-ease((fresnel-.008)/.516);
-  const f0=deep?.28:.34-.203*shallow;
-  const reflect=dust*(f0+(.8-f0)*fresnel*fresnel)*edge;
-  const bedLight=(edge-reflect)*.71*shallow;
-  const silt=edge-reflect-bedLight;
-  const w=(deep?.65:.71)*(1-edge+1.16*bedLight);
-  const skyLight=deep?reflect:reflect*1.17;
-  const red=(bed&255)*w+silt*((deep?45:68)+(sediment&255)*.14)+(env&255)*skyLight*.98;
-  const green=((bed>>>8)&255)*w*(deep?1.06:.96)+silt*((deep?56:65)+((sediment>>>8)&255)*.14)+((env>>>8)&255)*skyLight;
-  const blue=((bed>>>16)&255)*w*(deep?.81:.91)+silt*((deep?33:61)+((sediment>>>16)&255)*.14)+((env>>>16)&255)*skyLight*1.03;
-  if(glint&&edge>0){
-    glint*=edge;
-    return pack(shimmer(red,.89*glint),shimmer(green,.979*glint),shimmer(blue,1.03*glint));
+  const sediment=bank?repeat(bank,x*.51+.19+nx*drift,z*.47-.62-nz*drift):bed;
+  const br=decode[bed&255],bg=decode[(bed>>>8)&255],bb=decode[(bed>>>16)&255];
+  const sr=decode[sediment&255],sg=decode[(sediment>>>8)&255],sb=decode[(sediment>>>16)&255];
+  const grain=br*.24+bg*.62+bb*.14,fleck=sr*.31+sg*.53+sb*.16;
+  const noise=Math.max(-.84,Math.min(.84,(grain-.191)*4.68+(fleck-.183)*2.59));
+  const film=coverage+coverage*(1-coverage)*noise;
+  const edge=ease((film-.012)/.814);
+  const g=clamp(1+dot),g2=g*g,fifth=g2*g2*g;
+  let spec,r,green,b;
+  if(deep){
+    spec=.047+.36*g+.422*fifth;
+    const clear=(1-ease((film-.02)/.92))*(1-g2);
+    const bedLight=(1-spec)*(1-.67*localShade);
+    const open=(1-clear)*bedLight,bottom=clear*bedLight;
+    const skyLight=spec*(1-.54*localShade);
+    r=(.023+sr*.055)*open+br*(.41*1.32)*bottom+decode[env&255]*.919*skyLight;
+    green=(.045+sg*.105)*open+bg*(.44*1.29)*bottom+decode[env>>>8&255]*.963*skyLight;
+    b=(.033+sb*.065)*open+bb*(.28*1.15)*bottom+decode[env>>>16&255]*.988*skyLight;
+  }else{
+    const dust=Math.max(.756,Math.min(1,.984+.336*(grain-.213)+.216*(fleck-.223)));
+    spec=Math.min(.94,dust*(.049+.467*g2+.358*fifth+.197*ease((g-.218)/.458)));
+    const silt=(.14+.61*g)*(1-spec),bottom=.827*(1-spec-silt);
+    r=br*.50*bottom+(.035+sr*.064)*silt+decode[env&255]*.934*spec;
+    green=bg*.454*bottom+(.035+sg*.064)*silt+decode[env>>>8&255]*.973*spec;
+    b=bb*.416*bottom+(.034+sb*.064)*silt+decode[env>>>16&255]*1.038*spec;
   }
-  return pack(red,green,blue);
+  const sun=.655*rx+.597*ry-.462*rz;
+  if(sun>.988){
+    const sheen=ease((sun-.988)/.012)*ease((decode[env>>>8&255]-.46)/.33);
+    r+=.142*sheen;green+=.116*sheen;b+=.084*sheen;
+  }
+  const wet=(1-edge)*(deep?.65:.71);
+  return pack((bed&255)*wet+waterLight(r+.89*glint)*edge,
+    (bed>>>8&255)*wet*(deep?1.06:.96)+waterLight(green+.979*glint)*edge,
+    (bed>>>16&255)*wet*(deep?.81:.91)+waterLight(b+1.03*glint)*edge);
 }
 function lightLut(density){
   const values=new Float32Array(2048);
@@ -270,7 +343,12 @@ export function finishLight(f,ctx,exposure) {
   // background in the HDR lens. Changing aperture should not turn it gray.
   const skyScale=tone?1:scale;
   const paneGain=1.09-.13*regions.hall-(tone?.139*regions.chapel:0);
-  const shine=quality>0&&shadows, lampStrength=lampon?1:0;
+  const shine=quality>0&&shadows;
+  // Shift the same projected cone as the room shaders. Expand the squared
+  // radius about the moving axis so a centred beam keeps its old footprint.
+  const axis=lampon&&ctx.flashlight.axis;
+  const lampX=axis?-axis.x/axis.z:0,lampY=axis?-axis.y/axis.z:0;
+  const lampDx=-2*lampX/f.fx,lampBias=lampX*lampX+lampY*lampY+lampDx*(.5-f.hw);
   const room=x0>5.8&&x0<30.2&&z0>-20.2&&z0<-3.8?2:
     x0>-19.2&&x0<-3.8&&z0>-33.2&&z0<-18.8?1:0;
   // Reuse a lit pixel only when both the fixed colour and depth won.
@@ -279,13 +357,21 @@ export function finishLight(f,ctx,exposure) {
   const plate=f.plate?.current?f.plate:null;
   if(plate){
     if(plate.lightDirty||plate.tone!==tone||plate.fogLut!==fogLut||plate.lampon!==lampon||
+       plate.lampX!==lampX||plate.lampY!==lampY||
        plate.fogR!==fogR||plate.fogG!==fogG||plate.fogB!==fogB||plate.mist!==mist||plate.scale!==scale){
-      Object.assign(plate,{tone,fogLut,lampon,fogR,fogG,fogB,mist,scale});
+      Object.assign(plate,{tone,fogLut,lampon,lampX,lampY,fogR,fogG,fogB,mist,scale});
       plate.colors.fill(0);plate.lightDirty=false;
     }
   }
+  // A rough reflection changes slowly between neighbouring display
+  // pixels. Shade alternating samples within a continuous water span,
+  // then interpolate between them. Always shade the ends, sharp changes
+  // of bank coverage and the entire shutter at their native resolution.
+  // No previous-frame data or offscreen colour buffer is involved.
+  const scanWater=!f.still,compactWater=scanWater&&quality===0;
   let k=0;
   for(let y=0;y<h;y++) {
+    let waterAt=-2,waterColour=0,waterEdge=0;
     const off=(f.hh-y-.5)/f.fy;
     let rx=startX+inv[4]*off,ry=startY+inv[5]*off,rz=startZ+inv[6]*off;
     const vaporRow=optical?.indexesY[y],vaporWeight=optical?.ratiosY[y];
@@ -311,7 +397,20 @@ export function finishLight(f,ctx,exposure) {
       const radial=rx*rx+ry*ry+rz*rz;
       if(kind===TILE.water||kind===TILE.pond){
         const deep=kind===TILE.pond;
-        const reflection=reflectWater(deep?pond:water,sky,rx,ry,rz,X,Z,deep,role[k]>>4,r/255,elapsed,deep?wakes:drops,d/f.fx,f.still);
+        const sheet=deep?pond:water,field=deep?wakes:drops,probe=role[k]>>4;
+        let reflection;
+        if(waterAt===k)reflection=waterColour;
+        else if(scanWater&&waterAt===k-1&&x+1<w&&depth[k+1]>0&&role[k-1]===role[k]&&role[k+1]===role[k]&&
+          r>62&&Math.abs(waterEdge-r)<=8&&Math.abs((pixels[k+1]&255)-r)<=8){
+          const n=1/depth[k+1],u=rx+ax,v=ry+ay,j=rz+az;
+          waterEdge=pixels[k+1]&255;
+          const next=reflectWater(sheet,sky,u,v,j,x0+u*n,z0+j*n,deep,probe,waterEdge/255,elapsed,field,n/f.fx,false,compactWater);
+          reflection=blendPair(waterColour,next,128);
+          waterAt=k+1;waterColour=next;
+        }else{
+          reflection=reflectWater(sheet,sky,rx,ry,rz,X,Z,deep,probe,r/255,elapsed,field,d/f.fx,f.still,compactWater);
+          waterAt=k;waterColour=reflection;waterEdge=r;
+        }
         r=reflection&255;g=(reflection>>>8)&255;b=(reflection>>>16)&255;
       } else if(kind===TILE.floor) {
         const gain=floorGain(f.floors,X,Z);
@@ -320,6 +419,23 @@ export function finishLight(f,ctx,exposure) {
         const amount=shadeAt(shadows,X,Y,Z);
         const shade=amount*(kind===TILE.foliage?.39:.43);
         r*=1-shade;g*=1-shade*.94;b*=1-shade*.78;
+      }
+      if((kind===TILE.asphalt||kind===TILE.slick)&&water?.bank){
+        // The rough road stays opaque, so its falloff and low-frequency
+        // sky sheen are cached with other stationary lit pixels. The
+        // submerged side of the slick below still meets the pool exactly.
+        const lateral=Math.abs(X-.12),verge=ease((lateral-2.42)/2.34);
+        const rut=1-ease((Math.abs(lateral-1.42)-.19)/.70);
+        const runoff=repeat(water.bank,.141*X+.061*Z+.17,.099*Z-.047*X-.61);
+        const matrix=repeat(water.bank,X/6.25,Z/6.25);
+        const signal=.393+.118*verge+.107*rut+.167*sin(.689*X+.464*Z)+.097*sin(1.59*X-.761*Z)
+          +1.71*(.172-decode[runoff>>>8&255])+.92*(.172-decode[matrix>>>8&255]);
+        const coat=ease((signal-.327)/.404)*(1-.67*ease((Y-.018)/.038));
+        const grazing=clamp(1+ry/Math.sqrt(radial)),g2=grazing*grazing;
+        const sheen=coat*coat*(.029+.147*g2+.211*g2*g2);
+        r=r*(.985-.39*coat)+152*sheen;
+        g=g*(.982-.352*coat)+163*sheen;
+        b=b*(.976-.306*coat)+178*sheen;
       }
       if(kind===TILE.shore||kind===TILE.slick){
         // The narrow join between liquid and ground slopes 3 mm toward
@@ -340,8 +456,8 @@ export function finishLight(f,ctx,exposure) {
         r+=rim*82;g+=rim*105;b+=rim*120;
       }
       if(lampon&&d<18){
-        const edge=clamp(1-(radial-1)*3.58);
-        const strength=lampStrength*edge*edge*(3-2*edge)/(1+d*d*.057);
+        const edge=clamp(1-(radial-1+lampBias+lampDx*x-2*lampY*off)*3.58);
+        const strength=edge*edge*(3-2*edge)/(1+d*d*.057);
         r+=strength*(38+r*.70);g+=strength*(35+g*.67);b+=strength*(29+b*.60);
       }
       if(kind===TILE.floor&&room===2&&Y<.25&&Y>.1&&quality>0&&(rx>.03||rz<-.03)){
@@ -443,9 +559,11 @@ function bloom(f,chapel,sun) {
         const air=veil[Math.min(768,Math.round((chapel?2.36:role[i]===TILE.foliage?.72:1.45)*b))];
         const r=p&255,g=p>>>8&255,blue=p>>>16&255;
         const tint=chapel?0:cold/b;
-        pixels[i]=pack(r+(255-r)*air*(chapel?.99:.959-.054*tint),
-          g+(255-g)*air*(chapel?.64:.826+.139*tint),
-          blue+(255-blue)*air*(chapel?.333:.671+.226*tint));
+        // The breach sees neutral sky with a faint moss-green return;
+        // do not let the 8-bit path turn the wash around the fan cyan.
+        pixels[i]=pack(r+(255-r)*air*(chapel?.99:.959-.019*tint),
+          g+(255-g)*air*(chapel?.64:.826+.124*tint),
+          blue+(255-blue)*air*(chapel?.333:.671+.231*tint));
       }
     }
   }

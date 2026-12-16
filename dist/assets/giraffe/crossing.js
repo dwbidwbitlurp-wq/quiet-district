@@ -37,7 +37,7 @@ function calfGeometry(source) {
 }
 
 function legs(rest,mirror) {
-  const data=[];
+  const data=[],hinges=[];
   for(let i=0;i<HEAD;i+=3) {
     const x=rest[i],y=rest[i+1],z=rest[i+2];
     if(y>=1.88||abs(z)<.032||abs(x)<.255)continue;
@@ -49,15 +49,28 @@ function legs(rest,mirror) {
     const weight=sat(1-(y-.174)/span)*gate*smooth((1.875-y)/.38);
     const knee=smooth((y-.17)/.71)*smooth((1.68-y)/.52)*gate;
     data.push(i,foot,weight,knee*(front?-.225:.148));
+    if(y<.35){
+      const pivot=HOOF_CENTERS[hoofOrder[foot/3]][0]-.034;
+      hinges.push(i,foot/3*2,smooth((.35-y)/.186),x-pivot,y-.085);
+    }
   }
-  const weights=new Float32Array(data);
-  return (p,n,feet,roll,bob)=>{
+  const weights=new Float32Array(data),ankles=new Float32Array(hinges);
+  return (p,n,feet,roll,bob,pitch)=>{
     for(let k=0;k<weights.length;k+=4) {
       const i=weights[k],j=weights[k+1],w=weights[k+2];
       p[i]+=w*feet[j]+weights[k+3]*feet[j+1];
       p[i+1]+=w*(feet[j+2]-bob);
       p[i+2]-=w*roll;
-      n[i+1]+=n[i]*feet[j]*.55*min(1,w*5);
+      n[i+1]+=n[i]*feet[j]*.55*min(1,w*5)*smooth((rest[i+1]-.16)/.2);
+    }
+    // Let the toe trail on lift-off, then level the hoof before planting.
+    // No rotation or lighting drift during support, even as the knee bends.
+    for(let k=0;k<ankles.length;k+=5){
+      const i=ankles[k],j=ankles[k+1],w=ankles[k+2];
+      const sn=pitch[j]*w,cs=pitch[j+1]*w;
+      const x=ankles[k+3],y=ankles[k+4],nx=n[i],ny=n[i+1];
+      p[i]+=x*cs-y*sn;p[i+1]+=y*cs+x*sn;
+      n[i]+=nx*cs-ny*sn;n[i+1]+=ny*cs+nx*sn;
     }
   };
 }
@@ -74,11 +87,11 @@ function anchor(s,leg,scale,end,total) {
   const staggered=stagger[leg]*scale*sat(min(s,end-s)/EASE);
   return min(total,max(0,total*walkDistance(s,end,EASE)-staggered));
 }
-function steps(feet,travel,total,stride,scale,q,end) {
+function steps(feet,travel,total,stride,scale,q,end,pitch) {
   for(let leg=0;leg<4;leg++) {
     const offset=phase[leg],cycle=floor(q-offset),j=leg*3;
     const last=floor(end-offset-.17);
-    let plant=0,lift=0;
+    let plant=0,lift=0,angle=0;
     if(cycle>last)plant=total;
     else if(cycle>=0) {
       const start=cycle+offset;
@@ -88,7 +101,9 @@ function steps(feet,travel,total,stride,scale,q,end) {
       const u=sat((q-depart)/(min(end,start+.3)-depart));
       plant=from+(to-from)*smooth(u);
       lift=sin(PI*u)**2*sat((to-from)/stride);
+      angle=lift*(.039+.39*sin(TAU*u));
     }
+    pitch[2*leg]=sin(angle);pitch[2*leg+1]=cos(angle)-1;
     feet[j]=(travel-plant)/scale;
     feet[j+1]=lift;
     feet[j+2]=lift*(leg%2?.164:.153);
@@ -176,7 +191,7 @@ function pose(T,mesh,calf,ground,shadow) {
   const stride=calf?.965:1.535,cycles=total/stride+EASE;
   const skull=new T.Object3D(),bend=neck(T,mesh,null,skull);
   const p=mesh.geometry.attributes.position.array,n=mesh.geometry.attributes.normal.array;
-  const rest=p.slice(),normal=n.slice(),feet=new Float32Array(12);
+  const rest=p.slice(),normal=n.slice(),feet=new Float32Array(12),pitch=new Float32Array(8);
   const moveLegs=legs(rest,calf?-1:1);
   function put(time,t) {
     const a=t*(calf?1.13:1)+(calf?3.48:0);
@@ -199,20 +214,21 @@ function pose(T,mesh,calf,ground,shadow) {
     const angle=(calf?-.04:.042)+.024*sin(.87*a)+walk*(.10+.042*sin(2*cycle-.78))
       +idle*(calf?1.12:.75)+(calf?.24:.012)*scan*quiet+.50*seek+1.44*nibble+.11*listen;
     const turn=(.095*sin(.48*a)+.11*glance+.19*scan*(1-dip))*quiet-.29*seek+1.28*nibble+.76*listen;
-    bend(angle,turn,sin(1.71*a));
+    const balance=.018*(1-walk)*sin(.56*a)+.014*listen+.021*nibble-.012*seek;
+    bend(angle,turn,sin(1.71*a),balance);
     skull.rotation.set(.044*sin(1.36*a),
       (.04+.135*sin(.46*a)+.32*glance+scan*(calf?-.38:.38))*quiet-.56*seek+1.58*nibble+1.64*listen,
       (calf?-.126:-.041)+.041*sin(.71*a)+.038*walk*sin(2*cycle+.74)
         +.40*idle+.23*seek+.50*nibble+.14*listen,'YZX');
     face(p,n,rest,normal,skull,calf?1.165:1);
-    steps(feet,travel,total,stride,sx,q,cycles);
-    moveLegs(p,n,feet,roll,bob);
+    steps(feet,travel,total,stride,sx,q,cycles,pitch);
+    moveLegs(p,n,feet,roll,bob,pitch);
     shadow?.write(calf,mesh,height,feet,z);
     const flick=(.5+.5*cos(.63*a))**7;
     for(let i=TAIL;i<rest.length;i+=3) {
       const v=2.347-rest[i+1];
       p[i]+=(.06+.14*walk+.035*cos(1.44*a-v))*v;
-      p[i+2]+=(.105*sin(1.37*a-v)+.20*flick*sin(4.36*a-2*v)+.095*walk*sin(cycle-.3))*v;
+      p[i+2]=rest[i+2]+balance+(.105*sin(1.37*a-v)+.20*flick*sin(4.36*a-2*v)+.095*walk*sin(cycle-.3))*v;
     }
   }
   // The software path sizes its culling volumes at prepare-time. Start each
@@ -231,8 +247,8 @@ function distanceMesh(T,template) {
   const skull=new T.Object3D(),bend=neck(T,mesh,null,skull);
   const p=mesh.geometry.attributes.position.array,n=mesh.geometry.attributes.normal.array;
   const rest=p.slice(),normal=n.slice();
-  function pose(a,b,breath,head,t) {
-    bend(a,b,breath);
+  function pose(a,b,breath,head,t,shift=0) {
+    bend(a,b,breath,shift);
     skull.quaternion.copy(head.quaternion);
     face(p,n,rest,normal,skull,1);
     const f=t*1.12,brush=(.5+.5*cos(.75*t+.45))**7;
@@ -240,7 +256,7 @@ function distanceMesh(T,template) {
     const dz=-.114*sin(f-.8)-.39*brush*sin(4.5*t-.7);
     for(let i=TAIL;i<rest.length;i+=3) {
       const v=2.347-rest[i+1];
-      p[i]=rest[i]+dx*v;p[i+2]=rest[i+2]+dz*v;
+      p[i]=rest[i]+dx*v;p[i+2]=rest[i+2]+dz*v+shift;
     }
   }
   return {mesh,pose};

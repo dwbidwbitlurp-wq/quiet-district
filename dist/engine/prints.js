@@ -16,7 +16,14 @@ export function createShutter(ctx,controls,show,expose=capturePhoto) {
   let revision=0,busy=false;
   function setBusy(v){
     busy=v;
-    for(const button of controls)button.disabled=v;
+    for(const button of controls){
+      button.disabled=v;
+      const label=button.querySelector?.('[data-shutter-label]');
+      if(label){
+        label.textContent=v?'Готовим снимок…':'Снять';
+        button.setAttribute('aria-busy',String(v));
+      }
+    }
   }
   function cancel(){
     revision++;

@@ -430,6 +430,7 @@ export class Forge {
         }
         return count;
       };
+      this.root.reflectionVisibility=visibility;
       this.root.visibility=()=>{
         if(first)this.root.repairAssets();
         visibility();

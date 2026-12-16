@@ -186,7 +186,7 @@ export function textureBank(compact=false){
   return {get,getRoomBank,warnings,get stats(){return {images,bytes,compact};}};
 }
 
-export const TILE = Object.freeze({solid:0,foliage:1,room:2,window:3,glass:4,water:5,pond:6,noShade:7,giraffe:8,floor:9,shore:10,slick:11});
+export const TILE = Object.freeze({solid:0,foliage:1,room:2,window:3,glass:4,water:5,pond:6,noShade:7,giraffe:8,floor:9,shore:10,slick:11,asphalt:12});
 export function describeSurface(material,mesh,textures,THREE,animal=false) {
   const name=material.name||'',g=mesh.geometry;
   const room=!!g.attributes.roomTile;
@@ -200,7 +200,7 @@ export function describeSurface(material,mesh,textures,THREE,animal=false) {
   const alpha=clamp(material.opacity??1,0,1);
   const tint=material.color||new THREE.Color(material.userData?.softwareColor??0xffffff);
   const kind=water?(name.endsWith('pond')?TILE.pond:TILE.water):room?TILE.room:
-    name==='District / bank'?TILE.shore:name==='District / slick'?TILE.slick:
+    name==='District / asphalt'?TILE.asphalt:name==='District / bank'?TILE.shore:name==='District / slick'?TILE.slick:
     leaves?TILE.foliage:animal?TILE.giraffe:name==='District / glass'?TILE.glass:
     material.isMeshBasicMaterial||!mesh.receiveShadow?TILE.noShade:TILE.solid;
   if(map?.matrixAutoUpdate)map.updateMatrix();

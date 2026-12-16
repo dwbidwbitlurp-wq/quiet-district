@@ -319,24 +319,27 @@ export function paintMeadow(ctx,leaves,blades,shadeAt=()=>0){
       const x=7.34+Math.cos(t)*d*1.02,z=-40.14+Math.sin(t)*d*.54;
       const edge=1-smooth(.76,1.08,d);
       const flower=i%17===2;
-      const h=(.74+1.01*edge)*a(.978,1.035)*(flower?.787:1);
-      const w=a(.58,1.02)*(flower?.47:1),yaw=a(-.79,.94);
-      const light=a(.48,.91)*(1-.81*smooth(7.12,7.79,x))*(.17+1.42*smooth(-39.79,-40.32,z));
+      // A low mound under the broken branch, rather than a wall of
+      // identical spikes. The left tips still catch the late light.
+      const h=(.65+.78*edge)*a(.88,1.08)*(flower?.73:1);
+      const w=a(.65,1.09)*(flower?.47:1),yaw=a(-1.05,1.09);
+      const light=a(.49,.77)*(1-.66*smooth(7.01,7.78,x))*(.25+1.21*smooth(-39.81,-40.41,z));
       card(flower?P.daisies:P.meadow,x,-.01,z,w,h,yaw,light,{
         wind:.54,flip:rand()<.5,nx:.12,ny:1,nz:-.18,level:i%4<2?0:i%4===2?1:2,
-        top:1.11,bottom:.16,leanX:h*(.041+.089*Math.sin(i*2.39)),
-        leanZ:h*a(-.08,.04),tint:flower?null:[.76,1,.54]});
-      if(i%2===0)blades?.plant(x,0,z,Math.min(1.2,h*.85),light,.77);
+        top:1.04,bottom:.15,leanX:h*(.075+.186*Math.sin(i*2.39)),
+        leanZ:h*a(-.13,.07),tint:flower?null:[.88,.98,.79]});
+      if(i%2===0)blades?.plant(x,0,z,Math.min(1.08,h*.80),light,.69);
       stats.clumps++;
       if(flower)stats.flowers++;
     }
     for(let i=0;i<16;i++){
       const left=i<8;
       const x=(left?6.31:7.84)+a(-.24,.24),z=-40.71+a(-.22,.19);
-      const h=a(1.33,1.77);
-      card(i%3===0?P.nettles:P.fern,x,-.028,z,a(.77,1.17),h,a(-1.3,1.12),a(.51,.91),{
-        wind:.31,level:i%3===0?1:0,nx:.14,ny:1,nz:-.15,wrap:.5,
-        top:1.15,bottom:.41,leanX:a(-.08,.09),leanZ:a(-.1,.07),flip:i%2===0});
+      const h=a(1.03,1.48);
+      card(i%3===0?P.nettles:P.fern,x,-.028,z,a(.86,1.22),h,a(-1.3,1.12),a(.46,.79),{
+        wind:.29,level:i%3===0?1:0,nx:.14,ny:1,nz:-.15,wrap:.5,
+        top:1.06,bottom:.38,leanX:a(-.19,.18),leanZ:a(-.19,.09),flip:i%2===0,
+        tint:[.91,1,.87]});
       stats.clumps++;
     }
   }
@@ -349,18 +352,18 @@ export function paintMeadow(ctx,leaves,blades,shadeAt=()=>0){
     // The stalks fan out, with shorter fern fronds and nettles between them.
     const pool=random(0xd5219b22);
     for(let i=0;i<22;i++){
-      const u=(i+pool())/22;
-      const x=6.14+.79*u,z=-39.99+.19*(pool()-.5);
-      const flower=i===10||i===5;
-      const turf=flower?P.daisies:i%5===0?P.nettles:i%4===0?P.fern:i%7===0?P.sedge:P.meadow;
-      const base=flower?1.52:turf===P.nettles?1.48:turf===P.fern?1.68:1.955;
-      const h=base+.082*pool()-.35*(u-.49)**2;
-      const lum=(1.68+.54*pool())*(1.-.88*smooth(.65,1,u));
-      card(turf,x,-.021,z,.79+pool()*.51,h,.22+pool()*.91,lum,{
-        wind:.31,level:i%7===1?1:0,nx:.36,ny:1,nz:-.44,top:.75,bottom:.12,rise:(i%4-1.5)*.084,
-        root:.63,leanX:.51*pool()-.32,leanZ:.28*pool()-.09,flip:i%2===0,
-        tint:flower?null:[.74,.98,.84]});
-      if(i%2===0)blades?.plant(x,0,z,Math.min(h*.69,1.22),lum*.87,.9);
+      const u=(i+pool())/22,left=1-smooth(.13,.60,u);
+      const x=6.14+.79*u-.117*left,z=-39.99+.19*(pool()-.5);
+      const flower=i===7;
+      const turf=flower?P.daisies:i%6===0?P.nettles:i%4===0?P.fern:i%7===0?P.sedge:P.meadow;
+      const base=flower?1.33:turf===P.nettles?1.20:turf===P.fern?1.34:turf===P.sedge?1.25:1.60;
+      const h=base+.134*(pool()-.2)+.133*left-.34*(u-.39)**2;
+      const lum=(1.15+.36*pool()+.19*left)*(1.-.74*smooth(.45,1,u));
+      card(turf,x,-.021,z,.85+pool()*.53+.20*left,h,.11+pool()*1.08,lum,{
+        wind:.29,level:i%7===1?1:0,nx:.36,ny:1,nz:-.44,top:.82+.085*left,bottom:.16,rise:(i%4-1.5)*.103,
+        root:.71,leanX:.60*pool()-.35,leanZ:.32*pool()-.11,flip:i%2===0,
+        tint:flower?null:[.89,1,.83]});
+      if(i%2===0)blades?.plant(x,0,z,Math.min(h*.69,1.08),lum*.81,.82);
       stats.clumps++;
       if(flower)stats.flowers++;
     }
@@ -368,26 +371,27 @@ export function paintMeadow(ctx,leaves,blades,shadeAt=()=>0){
     for(let i=0;i<24;i++){
       const side=r()*2-1;
       const x=6.9+side*.49,z=-40.33+(r()-.5)*.54;
-      const turf=i%4===0?P.daisies:i%3===0?P.fern:P.meadow;
+      const turf=i%9===0?P.daisies:i%5<=1?P.fern:P.meadow;
       if(turf===P.daisies)stats.flowers++;
-      const height=(turf===P.meadow?1.75:turf===P.daisies?1.56:1.47)*(1-side*side*.088)*(.965+.075*r());
-      const light=(1.34+.42*r())*(1.-.78*smooth(-.23,.7,side))*(.17+1.42*smooth(-39.93,-40.3,z));
-      const yaw=(r()-.5)*1.86;
-      card(turf,x,-.021,z,.24+.26*r(),height,yaw,light,{
-        wind:.31,level:i%4<2?0:i%4===2?1:2,flip:r()<.5,
-        nx:.14,ny:1,nz:-.18,top:1.27,bottom:.16,
-        leanX:(r()-.5)*.14,leanZ:(r()-.5)*.11,tint:[.91,1,.65]});
+      const height=(turf===P.meadow?1.49:turf===P.daisies?1.24:1.26)*(1-side*side*.108)*(.89+.19*r());
+      const left=1-smooth(-.61,.12,side);
+      const light=(.99+.38*r()+.16*left)*(1.-.68*smooth(-.23,.7,side))*(.24+1.18*smooth(-40.04,-40.38,z));
+      const yaw=(r()-.5)*2.02;
+      card(turf,x,-.021,z,.32+.33*r(),height,yaw,light,{
+        wind:.30,level:i%4<2?0:i%4===2?1:2,flip:r()<.5,
+        nx:.14,ny:1,nz:-.18,top:1.08,bottom:.19,
+        leanX:(r()-.5)*.42,leanZ:(r()-.5)*.31,tint:[.95,1,.81]});
       stats.clumps++;
     }
     for(let i=0;i<15;i++){
       const u=i/14,x=6.46+u*.88,z=-40.26+(r()-.5)*.38;
-      const h=.56+.21*r(),w=.53+.28*r();
-      const y=1.42-.11*u+.05*r();
-      const light=(1.21+.26*r())*(1.-.88*smooth(.04,.77,u))*(.17+1.55*smooth(-40.04,-40.36,z));
+      const h=.49+.29*r(),w=.58+.33*r();
+      const y=1.40-.12*u+.077*r();
+      const light=(.98+.27*r())*(1.-.79*smooth(.04,.77,u))*(.23+1.16*smooth(-40.11,-40.42,z));
       card(i%3===0?P.oak:P.lime,x,y-h,z,w,h,(r()-.5)*1.73,light,{
         wind:.29,level:i%4<2?0:i%4===2?1:2,flip:r()<.5,
-        nx:.13,ny:1,nz:-.24,top:1.35,bottom:.16,
-        leanX:(r()-.5)*.16,leanZ:(r()-.5)*.19,tint:[1.14,1.27,.64]});
+        nx:.13,ny:1,nz:-.24,top:1.08,bottom:.18,
+        leanX:(r()-.5)*.27,leanZ:(r()-.5)*.25,tint:[1.05,1.12,.84]});
       stats.clumps++;
     }
   }

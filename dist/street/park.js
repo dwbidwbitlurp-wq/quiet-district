@@ -80,8 +80,9 @@ function mooring(b,postY){
         .addScaledVector(frames.binormals[j],d*Math.sin(angle)).toArray());
     }
     if(prev)for(let i=0;i<sides;i++){
-      const k=(i+1)%sides,c=tint(0xa89876,.976+.065*Math.sin((j+i*.75)*2.714));
-      b.face('flat',c,[prev[i],prev[k],ring[k],ring[i]]);
+      const k=(i+1)%sides;
+      const strand=(q,v)=>tint(0xb6a17d,.919+.147*Math.cos(q*TAU*2/sides+v*1.516));
+      b.face('flat',[strand(i,j-1),strand(k,j-1),strand(k,j),strand(i,j)],[prev[i],prev[k],ring[k],ring[i]]);
     }
     if(!j)b.face('flat',0x756951,ring.slice().reverse());
     if(j===n)b.face('flat',0x897456,ring);
@@ -97,11 +98,19 @@ function oldPost(b,x,z,h,color){
     const tex=(s,y)=>[y*.937+z,s*.058+x];
     const a=p(theta,.105,-.099),d=p(next,.105,-.099);
     const c=p(theta,.089,h),f=p(next,.089,h);
-    b.face('timber',[0x514b38,0x514b38,color,color],[a,d,f,c],
-      [tex(i,0),tex(i+1,0),tex(i+1,h),tex(i,h)]);
+    const wash=a=>p(a,.101,.084+.014*Math.sin(a*2.0+z));
+    const u=wash(theta),v=wash(next);
+    const lower=0x34362b,tideline=tint(color,.654);
+    b.face('timber',[lower,lower,tideline,tideline],[a,d,v,u],
+      [tex(i,0),tex(i+1,0),tex(i+1,v[1]),tex(i,u[1])]);
+    b.face('timber',[tideline,tideline,color,color],[u,v,f,c],
+      [tex(i,u[1]),tex(i+1,v[1]),tex(i+1,h),tex(i,h)]);
     const e=p(theta,.079,h+.006),g=p(next,.079,h+.006);
     b.face('timber',0xb7aa8a,[c,f,g,e]);
-    b.face('timber',[0xbfab8a,0xdac6a0,0xdfc79a],[[x,h+.006,z],e,g]);
+    const heart=a=>p(a,.047+.006*Math.sin(a*3+z),h+.0062);
+    const l=heart(theta),n=heart(next);
+    b.face('timber',[0xd3c099,0xcfba93,0x927c5d,0x957f5f],[e,g,n,l]);
+    b.face('timber',[0xd6c193,0x907658,0x957f5d],[[x,h+.006,z],l,n]);
     if(i===2||i===6||i===9){
       const o=p(theta,.017+.009*Math.sin(i),h+.0071);
       const n=p(theta,.079,h+.0071),k=p(theta+.098,.079,h+.0071);
@@ -114,6 +123,17 @@ function brokenPlank(b,colour,outline){
   for(let i=0;i<outline.length;i++){
     const a=outline[i],e=outline[(i+1)%outline.length];
     b.face('timber',tint(colour,.61),[[a[0],a[1]-.061,a[2]],[e[0],e[1]-.061,e[2]],e,a]);
+  }
+}
+function board(b,colour,h,width,depth,serial){
+  const x=width*.5,z=depth*.5;
+  b.box('timber',tint(colour,.817),0,h-.031,0,width,.061,depth,15);
+  // Splash-darkened ends and a silvery strip worn along the walking line.
+  const ends=[-x,-x*(.58+.122*Math.sin(serial)),x*(.63+.118*Math.cos(serial*.86)),x];
+  const pigments=[tint(colour,.652),tint(colour,1.031),colour,tint(colour,.739)];
+  for(let i=0;i<3;i++){
+    const l=ends[i],r=ends[i+1],a=pigments[i],d=pigments[i+1];
+    b.face('timber',[a,d,d,a],[[l,h,z],[r,h,z],[r,h,-z],[l,h,-z]]);
   }
 }
 function jetty(b,r){
@@ -152,7 +172,7 @@ function jetty(b,r){
         brokenPlank(b,tint(c,.818),[[.327,h,p+.091],[1,h,p+.09],[1,h,p-.09],[.561,h,p-.09]]);
       }else{
         b.finishAs({timber:['timber',i*.617,i*.317]},()=>{
-          b.at(edge,0,p,r(-.006,.006),()=>b.box('timber',c,0,h-.031,0,w+r(-.06,.042),.061,sz-r(.008,.025),31));
+          b.at(edge,0,p,r(-.006,.006),()=>board(b,c,h,w+r(-.06,.042),sz-r(.008,.025),i));
         });
       }
       if(i%2===0)for(const side of [-1,1]){
@@ -262,6 +282,31 @@ function lilies(b,r) {
     }
   }
 }
+// A broken, tilted crown and a darker waterline read as an irregular
+// shoreline stone. The foot of each is below the unbroken earth plane;
+// spend those unseen bottom faces on more sides for the exposed rock.
+function beachStone(b,seed,c,x,y,z,rx,ry,rz,sides){
+  const r=rng(seed),phase=r(0,TAU),tilt=r(0,TAU);
+  const foot=[],rim=[],dye=[];
+  const crown=[x+rx*r(-.25,.25),y+ry*r(.88,1.08),z+rz*r(-.21,.26)];
+  const bottom=tint(c,.57);
+  for(let i=0;i<sides;i++){
+    const a=phase+TAU*(i+r(-.111,.111))/sides;
+    const dx=Math.cos(a)*rx,dz=-Math.sin(a)*rz,w=r(.842,1.12);
+    const lift=.56+.156*Math.sin(a+tilt)+r(-.077,.091);
+    const k=w*r(.682,.906);
+    foot.push([x+dx*w,-.037,z+dz*w]);
+    rim.push([x+dx*k,y+lift*ry,z+dz*k]);
+    dye.push(tint(c,r(.946,1.119)*(.76+.24*smooth(.018,.064,y+lift*ry))));
+  }
+  b.finishAs({stone:['stone',r(.05,.95),r(.05,.95)]},()=>{
+    for(let i=0;i<sides;i++){
+      const j=(i+1)%sides;
+      b.face('stone',[bottom,bottom,dye[j],dye[i]],[foot[i],foot[j],rim[j],rim[i]]);
+      b.face('stone',[dye[i],dye[j],tint(c,1.27)],[rim[i],rim[j],crown]);
+    }
+  });
+}
 function bank(b,r){
   for(let i=0;i<38;i++){
     const angle=r(0,TAU);
@@ -270,8 +315,8 @@ function bank(b,r){
     const w=r(.11,.38);
     b.at(x,0,z,angle+r(-.41,.4),()=>{
       const stone=tint(r.pick([0x8c8167,0x706954,0x6a6859,0x615e55]),r(.72,1.23));
-      b.oval('stone',stone,0,-.013,0,w*.51,w*.42,w,5,3);
-      b.oval('stone',tint(stone,1.18),w*.543,-.021,w*.49,w*.36,w*.26,w*.51,5,3);
+      beachStone(b,4521+i,stone,0,-.013,0,w*.51,w*.42,w,8);
+      beachStone(b,9831+i,tint(stone,1.18),w*.543,-.021,w*.49,w*.36,w*.26,w*.51,5);
       if(i%3===0)b.floor('marks',0x9a934c,w*.11,.03,0,w*1.7,w*2.15,tile(11));
     });
   }

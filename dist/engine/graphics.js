@@ -195,16 +195,55 @@ export function addLamp(ctx) {
   const spot = new T.SpotLight(0xffedc4, 33, 17, .50, .72, 1.65);
   spot.name='Фонарь';
   spot.position.set(.13,-.15,-.15);
-  spot.target.position.set(.02,-.04,-6.5);
   spot.castShadow=false;
   spot.intensity=0;
   camera.add(spot,spot.target);
+  // The shoulder follows a turn, not the other way round. Share the
+  // view-space surface-to-eye axis with both baked rooms and Canvas.
+  const axis=new T.Vector3();
+  let yaw,pitch,lagX=0,lagY=0;
+  function point(x,y) {
+    spot.target.position.set(.02+6.35*x,-.04+6.35*y,-6.5);
+    axis.set(-x||0,-y||0,1).normalize();
+  }
+  function reset(){
+    yaw=undefined;lagX=lagY=0;
+    point(0,0);
+  }
+  reset();
+  function align(dt){
+    if(!spot.intensity)return;
+    const p=ctx.player;
+    if(!ctx.settings?.motion||ctx.mode!=='play'||!p){reset();return;}
+    const {x:up,y:left}=camera.rotation;
+    if(yaw!==undefined&&dt>0){
+      // Integrate a constant turn rate over this frame, including a wrap
+      // through north. At rest settle to exact zero for the CPU light cache.
+      const t=16*dt, keep=Math.exp(-t), follow=.32*(1-keep)/t;
+      const turn=Math.atan2(Math.sin(left-yaw),Math.cos(left-yaw));
+      lagX=clamp(lagX*keep+turn*Math.cos(up)*follow,-.05,.05);
+      lagY=clamp(lagY*keep-(up-pitch)*follow,-.04,.04);
+      if(left===yaw&&Math.abs(lagX)<.00008)lagX=0;
+      if(up===pitch&&Math.abs(lagY)<.00008)lagY=0;
+    }
+    yaw=left;pitch=up;
+    const phase=p.walkCycle, a=p.amplitude;
+    const x=lagX+a*(.013*Math.cos(phase-.9)+.008*p.bank);
+    const y=lagY-a*(.008*Math.cos(2*phase-.84)+.010*p.drive)-.002*p.stanceVelocity;
+    const scale=.052/Math.max(.052,Math.hypot(x,y));
+    point(x*scale,y*scale);
+  }
   // A change in the *number* of lights invalidates every lit shader in
   // Three. Keep a single slot ready and only change its photometric output.
   ctx.flashlight={
-    light:spot,
+    light:spot,axis,align,
     get visible(){return spot.intensity>0;},
-    set visible(on){spot.intensity=on?33:0;}
+    set visible(on){
+      if(!!on===this.visible)return;
+      spot.intensity=on?33:0;
+      reset();
+      if(on&&ctx.mode==='play'&&ctx.settings?.motion)lagY=-.037;
+    }
   };
   return spot;
 }
@@ -216,11 +255,13 @@ export function prepareView(ctx,dt=0) {
     ctx.pendingSurfaces=false;
     prepareSurfaces(ctx);
   }
+  ctx.flashlight?.align?.(dt);
   ctx.street?.visibility?.();
   ctx.interiors?.visibility?.();
   ctx.giraffe?.visibility?.();
   ctx.air.update?.(ctx.elapsed,dt);
   ctx.renderer.info?.reset?.();
+  ctx.street?.updateWater?.();
 }
 
 // A detached 2 MP canvas can stay backed by ~8 MiB until the browser's
@@ -255,7 +296,10 @@ export async function capturePhoto(ctx) {
     }
     const {width,height}=shot;
     const blob=await new Promise((resolve,reject)=>{
-      const timer=setTimeout(()=>reject(new Error('Обработка кадра прервана')),12000);
+      // toBlob may be queued behind a WebGL resolve or a phone background
+      // transition. The controller already invalidates a late result on
+      // cancel, so give the encoder time without blocking other photo controls.
+      const timer=setTimeout(()=>reject(new Error('Обработка кадра прервана')),30000);
       try{
         shot.toBlob(image=>{clearTimeout(timer);resolve(image);},'image/jpeg',.94);
       }catch(error){clearTimeout(timer);reject(error);}

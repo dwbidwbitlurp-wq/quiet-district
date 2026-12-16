@@ -3,14 +3,18 @@ import {clamp,smooth} from './math.js';
 /**
  * Optical depth of low air in the wet parts of this world. Each stratum is
  * [near Z, far Z, center X, inner width, outer width, floor Y, top Y,
- * extinction/metre]. These are vapor banks, not location/camera filters.
+ * extinction/metre, eastward drift/metre]. These are vapor banks, not
+ * location/camera filters.
  * Integrate an oblique ray's actual span, then fade that span through both
  * soft ends. The coarser fog behind the skyline still comes from FogExp2.
  */
 export const STRATA=Object.freeze({
-  street:Object.freeze([12,-13, .8,4.7,13.2,1.9,13.2,.012]),
-  basin:Object.freeze([-51,-96,-13,12,35,1.65,13.8,.0068]),
-  ravine:Object.freeze([-48.6,-71,7.6,3.8,13.9,2.3,11.4,.034])
+  street:Object.freeze([12,-13, .8,4.7,13.2,1.9,13.2,.012,0]),
+  basin:Object.freeze([-51,-96,-13,12,35,1.65,13.8,.0068,0]),
+  // The tighter stream bends east beyond the arbor. Seen end-on from
+  // the green arch it is still pale and deep; across the pond it stands
+  // behind the tree line, instead of blanketing the entire eastern bank.
+  ravine:Object.freeze([-48.6,-71,7.72,3.55,9.85,2.3,11.4,.035,.11])
 });
 export const VAPOR=0xdce3e4;
 const decode=v=>v<.04045?v/12.92:((v+.055)/1.055)**2.4;
@@ -25,7 +29,7 @@ const wetArea=(x,width)=>rampArea(x,5.5)-rampArea(x-(width-8.5),8.5);
 
 function stratum(p,ox,oy,oz,x,y,z,distance) {
   // Indexed reads avoid constructing an iterator in the CPU lattice bake.
-  const front=p[0],back=p[1],center=p[2],core=p[3],edge=p[4],floor=p[5],top=p[6],sigma=p[7];
+  const front=p[0],back=p[1],center=p[2],core=p[3],edge=p[4],floor=p[5],top=p[6],sigma=p[7],drift=p[8];
   if(Math.max(oz,z)<=back||Math.min(oz,z)>=front||Math.min(oy,y)>=top)return 0;
   const dz=z-oz,dy=y-oy,dx=x-ox;
   const a=Math.abs(dz)<.00001
@@ -40,8 +44,9 @@ function stratum(p,ox,oy,oz,x,y,z,distance) {
   const span=b-a,mid=(a+b)*.5,delta=span*.288675135;
   const t0=mid-delta,t1=mid+delta;
   const h0=1-smooth(floor,top,oy+dy*t0),h1=1-smooth(floor,top,oy+dy*t1);
-  const x0=1-smooth(core,edge,Math.abs(ox+dx*t0-center));
-  const x1=1-smooth(core,edge,Math.abs(ox+dx*t1-center));
+  const upwind=ox-center-drift*(front-oz),slope=dx+dz*drift;
+  const x0=1-smooth(core,edge,Math.abs(upwind+slope*t0));
+  const x1=1-smooth(core,edge,Math.abs(upwind+slope*t1));
   // Integrate the entrance and exit feathers exactly along Z. Two point
   // sampling of their narrow ramps can *remove* fog as an object recedes.
   const width=front-back;
@@ -85,7 +90,7 @@ export function canopyShelter(x,y,z) {
 
 const glslNumber=n=>Number.isInteger(n)?n+'.':String(n);
 const glslColor=n=>n.toFixed(7);
-const shaderCall=([a,b,c,d,e,f,g,h])=>'vaporStratum(origin,point,distance,vec4('+[a,b,c,d].map(glslNumber).join(',')+'),vec4('+[e,f,g,h].map(glslNumber).join(',')+'))';
+const shaderCall=([a,b,c,d,e,f,g,h,j])=>'vaporStratum(origin,point,distance,vec4('+[a,b,c,d].map(glslNumber).join(',')+'),vec4('+[e,f,g,h].map(glslNumber).join(',')+'),'+glslNumber(j)+')';
 export const VOLUME_GLSL=`
 const vec3 VAPOR_COLOR=vec3(${VAPOR_LINEAR.map(glslColor).join(',')});
 float canopyShelter(vec3 p){
@@ -98,9 +103,10 @@ float canopyShelter(vec3 p){
   return max(east,west)*approach*height*dapple;
 }
 
-float vaporSample(vec3 p,vec4 stratum,vec4 shape){
+float vaporSample(vec3 p,vec4 stratum,vec4 shape,float drift){
   float height=1.-smoothstep(shape.y,shape.z,p.y);
-  float sides=1.-smoothstep(stratum.w,shape.x,abs(p.x-stratum.z));
+  float axis=stratum.z+drift*(stratum.x-p.z);
+  float sides=1.-smoothstep(stratum.w,shape.x,abs(p.x-axis));
   return height*sides;
 }
 float rampArea(float x,float width){
@@ -110,7 +116,7 @@ float rampArea(float x,float width){
 float wetArea(float x,float width){
   return rampArea(x,5.5)-rampArea(x-(width-8.5),8.5);
 }
-float vaporStratum(vec3 origin,vec3 point,float len,vec4 stratum,vec4 shape){
+float vaporStratum(vec3 origin,vec3 point,float len,vec4 stratum,vec4 shape,float drift){
   if(max(origin.z,point.z)<=stratum.y||min(origin.z,point.z)>=stratum.x||min(origin.y,point.y)>=shape.z)return 0.;
   float dz=point.z-origin.z;
   vec2 t=vec2(0.,1.);
@@ -125,7 +131,7 @@ float vaporStratum(vec3 origin,vec3 point,float len,vec4 stratum,vec4 shape){
   float area=abs(dz)<.00001
     ? span*smoothstep(0.,5.5,stratum.x-origin.z)*smoothstep(0.,8.5,origin.z-stratum.y)
     : abs(wetArea(stratum.x-origin.z-dz*t.y,width)-wetArea(stratum.x-origin.z-dz*t.x,width))/abs(dz);
-  return area*len*shape.w*.5*(vaporSample(p,stratum,shape)+vaporSample(q,stratum,shape));
+  return area*len*shape.w*.5*(vaporSample(p,stratum,shape,drift)+vaporSample(q,stratum,shape,drift));
 }
 float worldVeil(vec3 origin,vec3 point,float distance,vec3 bands){
   if(distance<=1.)return 0.;

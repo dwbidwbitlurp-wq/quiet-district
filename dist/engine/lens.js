@@ -171,7 +171,21 @@ void main(){
       float k=smoothstep(14.,24.,z);
       color=mix(color,optical.rgb,1.-exp(-optical.w*z*z*k));
     }
-    color=mix(color,VAPOR_COLOR,veiling);
+    if(veiling>0.){
+      // The pond's low bank sits below the bright part of the sky.
+      // Use shaded radiance and a partial perceptual transfer rather
+      // than letting this bank lift every dark tree through the HDR toe.
+      // Optical depth remains world-space; keep the backlit arch linear.
+      float park=region.z*(1.-accent.w)*(1.-region.y);
+      if(park>0.){
+        float bankY=mix(viewToWorld[3].y,outPoint.y,.62);
+        float shade=park*(1.-smoothstep(2.2,8.7,bankY));
+        vec3 vaporColor=VAPOR_COLOR*(1.-.27*shade);
+        vec3 scatter=mix(color,vaporColor,veiling);
+        vec3 soft=mix(sqrt(max(color,vec3(0.))),sqrt(vaporColor),veiling);
+        color=mix(scatter,soft*soft,.80*park);
+      }else color=mix(color,VAPOR_COLOR,veiling);
+    }
   }
   // Preserve the artist-authored horizon. It is the only depth=1 surface.
   vec3 sky=color;

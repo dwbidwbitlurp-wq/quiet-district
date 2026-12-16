@@ -5,6 +5,8 @@ import {growIvy} from '../dist/atmosphere/climbers.js';
 import {makeUnderstory} from '../dist/atmosphere/understory.js';
 import {SPRITE} from '../dist/atmosphere/atlas.js';
 import {bladeGeometry} from '../dist/atmosphere/blades.js';
+import {paintMeadow} from '../dist/atmosphere/meadow.js';
+import {registerLayout} from '../dist/street/layout.js';
 
 test('masonry ivy follows tapered stems and stays on the planted side, without repeating one long sheet',()=>{
   const anchor={x:3,y:4.7,z:-3,dx:1,dz:0,width:1.55,height:4.6,density:1};
@@ -97,4 +99,41 @@ test('Canvas wood tiers hide complete branches without reallocating the scene',a
   }
   assert.equal(wood.triangles,60,'full mesh remains available when quality increases');
   wood.dispose();
+});
+
+
+test('the crouched canopy portrait preserves the head and shoulder opening through the foreground grasses',()=>{
+  const ctx={colliders:[],vegetation:[]};
+  registerLayout(ctx);
+  // Same eye as the fieldbook frame. Include a lower aim towards the
+  // shoulder so a new tuft cannot close the entire band below the head.
+  const eye=new T.Vector3(7.085,1.06,-36.95);
+  const sights=[[4.43,4.52,-47.72],[5.7963,3.54,-47.6]].map(look=>{
+    const to=new T.Vector3(...look).sub(eye);
+    const reach=to.length();
+    return {ray:new T.Ray(eye,to.normalize()),reach};
+  });
+  const q=Array.from({length:4},()=>new T.Vector3()),hit=new T.Vector3();
+  let checked=0;
+  paintMeadow(ctx,{card(id,x,y,z,w,h,yaw,_light,o){
+    if(o.flat||z> -37.2||z< -43||x<5.4||x>8.5) return;
+    const dx=Math.cos(yaw)*w,dz=Math.sin(yaw)*w;
+    const root=id<=SPRITE.daisies?(o.root??.61):
+      id===SPRITE.reeds||id===SPRITE.nettles||id===SPRITE.fern?.74:1;
+    for(let i=0;i<4;i++){
+      const high=i>1,side=(i%2?.5:-.5)*(high?1:root);
+      q[i].set(x+dx*side+(high?o.leanX||0:0),
+        y+(o.rise||0)*side+(high?h:0),z+dz*side+(high?o.leanZ||0:0));
+    }
+    // Deliberately test the complete card, not just its alpha silhouette.
+    for(const {ray,reach} of sights){
+      if(ray.intersectTriangle(q[0],q[1],q[2],false,hit)||
+         ray.intersectTriangle(q[2],q[1],q[3],false,hit)){
+        const d=hit.distanceTo(eye);
+        assert.ok(d<.28||d>=reach,'foreground tuft crosses the portrait at '+hit.toArray().join(', '));
+      }
+    }
+    checked++;
+  }});
+  assert.ok(checked>90,'still densely planted');
 });
