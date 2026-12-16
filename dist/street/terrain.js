@@ -292,6 +292,7 @@ export function terrain(b) {
     if(z<-4&&z>-18.72&&x<-13.57&&x>-15.78)return Math.max(y,.087);
     return y;
   };
+  return soil;
 }
 
 // Footfalls and the final drops draining from the roofs share five short
@@ -455,9 +456,32 @@ function makeLiquid(b,kind,motion) {
   mat.customProgramCacheKey=()=>kind+'-wakes-wrap';
   b.mats.set(kind,mat);
 }
-export function water(b) {
+// The soil map runs beneath the water. Use that same grain right across
+// the tideline, blending from the unlit, damp bed to the shadowed bank.
+// The two rings already sit 3 mm apart vertically, so no additional
+// per-vertex stream or translucent overdraw is needed for the blend.
+function makeShore(b){
+  const mat=b.material('soil').clone();
+  mat.name='District / bank';
+  mat.onBeforeCompile=shader=>{
+    shader.vertexShader='varying float quietShore;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\nquietShore=clamp((position.y-.009)/.003,0.,1.);'
+    );
+    shader.fragmentShader='varying float quietShore;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `vec3 bed=sampledDiffuseColor.rgb*vec3(.41,.44,.28);
+      outgoingLight=mix(outgoingLight,bed,smoothstep(.04,.97,quietShore));
+      #include <opaque_fragment>`
+    );
+  };
+  mat.customProgramCacheKey=()=>'quiet-shore';
+  b.mats.set('bank',mat);
+}
+export function water(b,groundSample) {
   const motion=surfaceMotion(b);
   makeLiquid(b,'puddle',motion);makeLiquid(b,'pond',motion);
+  makeShore(b);
   const r=rng(1687);
   b.section('water',()=>{
     for(const [index,p] of PUDDLES.entries()){
@@ -486,7 +510,11 @@ export function water(b) {
         b.face(kind,0xffffff,[[p.x,y,p.z],a,c],uv);
         b.face(kind,[0xffffff,middle(i),middle(i+1),0xffffff],[a,f,g,c],uv);
         b.face(kind,[middle(i),0x111111,0x111111,middle(i+1)],[f,d,e,g],uv);
-        b.face(p.pond?'soil':'asphalt',[0x9a8d7a,0xe4ddca,0xd1c7b5,0x9a8d7a],[d,outer,next,e]);
+        if(p.pond){
+          const path=[d,outer,next,e],l=groundSample(outer[0],outer[2]),h=groundSample(next[0],next[2]);
+          const grain=path.map(a=>[a[0]/5.7,-a[2]/5.7]);
+          b.face('bank',[0xaabe92,l.c,h.c,0xaabe92],path,grain,[1,l.shade,h.shade,1]);
+        }else b.face('asphalt',[0x9a8d7a,0xe4ddca,0xd1c7b5,0x9a8d7a],[d,outer,next,e]);
         if(r()<(p.pond?.41:.035)){
           const [x,,z]=ring(i,r(.89,1.15));
           b.at(x,y+.005,z,r(0,TAU),()=>{

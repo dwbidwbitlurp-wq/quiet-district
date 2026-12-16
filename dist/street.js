@@ -15,8 +15,8 @@ export function buildStreet(ctx) {
   ctx.colliders??=[];ctx.interactables??=[];ctx.updates??=[];
   registerLayout(ctx);
   const b=new Forge(ctx);
-  terrain(b);
-  water(b);
+  const groundSample=terrain(b);
+  water(b,groundSample);
   vehicles(b);
   quarter(b);
   glasshouse(b);

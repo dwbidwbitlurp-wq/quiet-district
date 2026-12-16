@@ -293,6 +293,34 @@ test('foot pressure bends only low tips near the camera or its short trail',()=>
   assert.deepEqual(ivy(true),ivy(false));
 });
 
+test('tall stems fold around a crouched camera, unlike hanging ivy or raised planters',()=>{
+  function paths(y=1.77,up=true){
+    const leaves=plane(0x56722c,-.41,.2,1.4);
+    leaves.position.y=y-.7;
+    // Use the same normalized atlas coordinates as a real plant.
+    const tip=up?15800:500;
+    leaves.geometry.setAttribute('uv',new T.Uint16BufferAttribute([0,tip,3200,tip,0,500,3200,500],2,true));
+    leaves.geometry.setAttribute('flex',new T.Float32BufferAttribute([.67,.67,0,0],1));
+    leaves.geometry.setAttribute('normal',new T.Float32BufferAttribute([0,1,0,0,1,0,0,1,0,0,1,0],3));
+    const f=fixture(leaves),packet=f.world.packets[0];
+    return (enabled,eye=1.06,z=0)=>{
+      f.camera.position.set(0,eye,z);
+      f.render({quality:2,elapsed:1.75,air:{brushTrail:new T.Vector4(0,0,0,+enabled)}});
+      return packet.view.slice();
+    };
+  }
+  const broad=paths(),vine=paths(1.77,false),high=paths(2.28);
+  const a=broad(false),b=broad(true),c=broad(true,1.65);
+  assert.ok(a[1]<0&&b[1]>77,'the foreground leaf should lower visibly');
+  const lowered=(raw,eye)=>eye-raw[4]/64;
+  assert.ok(Math.abs(lowered(b,1.06)-1.06*.67)<.003,'crouched eye contact');
+  assert.ok(Math.abs(lowered(c,1.65)-1.65*.67)<.003,'standing eye contact');
+  assert.deepEqual(a.slice(12),b.slice(12),'roots moved');
+  assert.deepEqual(broad(true,1.06,2),broad(false,1.06,2),'distant stems moved');
+  assert.deepEqual(vine(true),vine(false),'dangling tips moved');
+  assert.deepEqual(high(true),high(false),'upper planter moved');
+});
+
 test('damp boards reflect both chapel walls, not the mullions or non-reflective grain',async()=>{
   const {bindGlaze,glaze}=await import('../dist/software/chapel.js');
   const field={width:3,height:3,x0:6,z0:-20,scale:1};
@@ -336,7 +364,7 @@ test('temporary mip canvases are released without touching source textures or a 
   const {textureBank}=await import('../dist/software/surface.js');
   const old=Object.getOwnPropertyDescriptor(globalThis,'OffscreenCanvas');
   const surfaces=[];
-  let peak=0,broken=false;
+  let peak=0,broken=false,clears=0;
   const live=()=>surfaces.filter(c=>c.width*c.height>1).length;
   class Scratch {
     constructor(width,height){
@@ -345,6 +373,7 @@ test('temporary mip canvases are released without touching source textures or a 
     getContext(){
       return {
         drawImage(src){assert.ok(src.width>1&&src.height>1,'freed previous level too early');},
+        clearRect(){clears++;},
         getImageData:(x,y,w,h)=>{
           if(broken)throw new Error('test canvas read failure');
           return {data:new Uint8ClampedArray(w*h*4).fill(91)};
@@ -358,14 +387,16 @@ test('temporary mip canvases are released without touching source textures or a 
     const original={width:1024,height:512,data(){}};
     const tile=bank.get({name:'District / brick',image:original});
     assert.equal(tile[0].w,512);
-    assert.ok(peak===2&&live()===0);
+    assert.ok(peak===1&&live()===0);
+    assert.equal(surfaces.length,1);
     assert.equal(tile[0].data[0],0x5b5b5b5b);
     assert.deepEqual([original.width,original.height],[1024,512]);
     assert.equal(bank.get({image:original}),tile);
     const panorama=bank.get({name:'District / park-reflection',image:{width:1024,height:256}});
     assert.equal(panorama.length,1);assert.equal(panorama[0].w,1024);
     assert.ok(bank.getRoomBank({image:{width:1536,height:1536}}).length===16);
-    assert.ok(peak<=3&&live()===0);
+    assert.ok(peak===1&&live()===0);
+    assert.equal(clears,15);assert.equal(surfaces.length,3);
     broken=true;
     const source={width:512,height:512};
     assert.equal(bank.get({image:source}),null);
@@ -374,6 +405,29 @@ test('temporary mip canvases are released without touching source textures or a 
     assert.equal(live(),0);
   }finally{
     if(old)Object.defineProperty(globalThis,'OffscreenCanvas',old);else delete globalThis.OffscreenCanvas;
+  }
+});
+
+test('opaque mips average each channel independently, including 1D textures',async()=>{
+  const {textureBank}=await import('../dist/software/surface.js');
+  const bank=textureBank(true);
+  for(const [width,height] of [[128,128],[128,1],[1,128],[32,128],[128,32]]){
+    const data=new Uint8Array(width*height*4);
+    for(let k=0;k<data.length;k+=4){
+      data[k]=255-(k%7);data[k+1]=(k*61+127)%256;data[k+2]=(k*5+10)%256;data[k+3]=255;
+    }
+    const levels=bank.get({image:{data,width,height}});
+    for(let i=1;i<levels.length;i++){
+      const before=levels[i-1],after=levels[i];
+      for(let y=0;y<after.h;y++)for(let x=0;x<after.w;x++){
+        const color=after.data[y*after.w+x];
+        const from=2*y*before.w+2*x,step=before.w>1?1:0,down=before.h>1?before.w:0;
+        for(const shift of [0,8,16,24]){
+          const total=[from,from+step,from+down,from+down+step].reduce((sum,k)=>sum+(before.data[k]>>>shift&255),0);
+          assert.equal(color>>>shift&255,Math.round(total*.25));
+        }
+      }
+    }
   }
 });
 

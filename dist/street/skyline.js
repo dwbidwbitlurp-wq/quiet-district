@@ -3,27 +3,26 @@
  * rows use baked original curtain-wall panels so the city is cheap at scale.
  */
 import {PI,TAU,rng,mix,tint,tile,lerpColor,uvRect} from './forge.js';
-const tone=[0xc9d2dc,0xc3d1db,0xd4cab4,0xb7c4c6];
 const caps=[0x69757a,0x646e79,0x8e8879,0x6a7476];
 
-// x,z, footprint, height, façade family, yaw, roof profile
+// x,z, footprint, height, façade family, yaw, roof profile, optional weather-darkening
 const northBlocks=[
  [-66,-83,15.8,14.4,28.5,0, .13,0],
  [-57,-106,16.3,18.3,39.6,1,.04,1],
- [-47,-88,12.7,16.2,36.7,3,.14,2],
+ [-47,-88,12.7,16.2,37.6,3,.14,2,.903],
  // Let the alpine ridge show through this lower stretch of the old port.
  [-38.4,-95.7,11,15,16.8,2,.19,0],
- [-29,-88.2,8.6,10.6,10.92,3,.08,3],
- [-20.3,-99.2,15.1,13.3,15.9,0,.027,0],
- [-19.45,-82,8.4,9.1,11.04,2,-.12,1],
- [-10.7,-88.6,9.7,11.3,14.46,0,.17,3],
- [ .87,-95.5,12.36,12.1,27.28,3,.154,2],
- [ 3.73,-80.4,8.83,8.37,16.51,2,-.02,0],
- [12.87,-111,12.74,16.13,32.02,1,-.14,1],
- [18.06,-94.89,12.42,14.3,27.01,0,-.09,0],
- [31.86,-91.45,14.8,18.48,36.82,1,-.18,1],
- [40.97,-107.32,15.38,11.3,45.68,0,.074,2],
- [43.87,-82.49,11.49,12.06,22.64,3,.28,1],
+ [-29,-88.2,8.6,10.6,11.72,3,.08,3,.734],
+ [-20.3,-99.2,15.1,13.3,15.9,0,.027,0,.852],
+ [-19.45,-82,8.4,9.1,11.04,2,-.12,1,.876],
+ [-10.7,-88.6,9.7,11.3,18.02,0,.17,3,.517],
+ [ .87,-95.5,12.36,12.1,26.43,3,.158,2,.677],
+ [ 1.808,-81.18,8.75,7.63,9.061,2,-.043,0,.71],
+ [12.87,-111,12.74,16.13,29.04,1,-.14,1,.574],
+ [18.06,-94.89,12.42,14.3,29.12,0,-.109,0,.592],
+ [31.86,-91.45,14.8,18.48,33.76,1,-.183,1,.523],
+ [40.97,-107.32,15.38,11.3,42.61,0,.074,2,.732],
+ [43.87,-82.49,11.49,12.06,23.84,3,.283,1,.591],
  [53.8,-90.89,13.4,18.4,28.28,1,.11,3],
  [66.1,-74.7,16.4,13.1,36.03,0,-.19,1]
 ];
@@ -58,6 +57,27 @@ const southBlocks=[
  [13.66,61.14,12.55,14.21,16.37,0,-.077,0],
  [24.77,73.75,12.18,13.78,29.45,2,-.061,0]
 ];
+
+// The mirrored towers climb above the low layer of moisture over the lake.
+// Leave the glass veiled when looking from town or through the dense grove.
+// Reuse the engine's live fog uniforms so the change follows the walk.
+function highGlass(b){
+  const mat=b.material('distant');
+  mat.onBeforeCompile=shader=>{
+    shader.vertexShader=`#if defined(USE_FOG) && defined(FOG_EXP2)
+      uniform float fogDensity;
+    #endif
+    `+shader.vertexShader.replace('#include <fog_vertex>',`
+      #include <fog_vertex>
+      #if defined(USE_FOG) && defined(FOG_EXP2)
+        float clearAir=(1.-smoothstep(.0127,.01569,fogDensity))*smoothstep(28.,36.,-cameraPosition.z);
+        float highGlass=smoothstep(1.7,17.,position.y)*smoothstep(73.,80.,-position.z);
+        vFogDepth*=1.-.408*clearAir*highGlass;
+      #endif
+    `);
+  };
+  mat.customProgramCacheKey=()=>'high-glass';
+}
 function cladding(b,r,w,h,kind,sun,roof){
   const tileUV=tile(kind,2,2,.0014);
   const a=tileUV[0][0],v=tileUV[0][1],du=tileUV[1][0]-a,dv=tileUV[3][1]-v;
@@ -88,12 +108,12 @@ function cladding(b,r,w,h,kind,sun,roof){
   b.box('stone',tint(caps[kind],sun),0,h-.19,.041,w+.16,.39,.19,49);
   if(r()<.73)b.box('stone',tint(0xcccbc1,sun),0,h+.033,.055,w+.221,.107,.253,49);
 }
-function tower(b,r,[x,z,w,d,h,kind,yaw,roof]) {
+function tower(b,r,[x,z,w,d,h,kind,yaw,roof,shade=1]) {
   b.at(x,-.211,z,yaw,()=>{
-    b.at(0,0,d*.5,0,()=>cladding(b,r,w,h,kind,.95,roof));
-    b.at(0,0,-d*.5,PI,()=>cladding(b,r,w,h,kind,1.14,roof));
-    b.at(w*.5,0,0,PI*.5,()=>cladding(b,r,d,h,kind,1.13,roof));
-    b.at(-w*.5,0,0,-PI*.5,()=>cladding(b,r,d,h,kind,.79,roof));
+    b.at(0,0,d*.5,0,()=>cladding(b,r,w,h,kind,.95*shade,roof));
+    b.at(0,0,-d*.5,PI,()=>cladding(b,r,w,h,kind,1.14*shade,roof));
+    b.at(w*.5,0,0,PI*.5,()=>cladding(b,r,d,h,kind,1.13*shade,roof));
+    b.at(-w*.5,0,0,-PI*.5,()=>cladding(b,r,d,h,kind,.79*shade,roof));
     b.floor('stone',caps[kind],0,h,0,w,d);
     let extra=0;
     if(roof===1) {
@@ -116,9 +136,28 @@ function tower(b,r,[x,z,w,d,h,kind,yaw,roof]) {
     }
   });
 }
+function spire(b){
+  // Cut limestone on eight facets. The lower courses have weathered to
+  // gray while the last cap catches a stripe of evening light.
+  const sides=8;
+  const point=(k,v,r=1)=>[Math.cos(k*TAU/sides+PI/8)*(1.671-1.606*v)*r,18.29+6.48*v,
+    Math.sin(k*TAU/sides+PI/8)*(1.671-1.606*v)*r];
+  for(let k=0;k<sides;k++){
+    const f=k+1;
+    const gain=.931+.119*Math.cos((k+.48)*TAU/sides+1.23);
+    const lower=tint(0xbeb9ac,gain),upper=tint(0xfaf1da,gain);
+    b.face('flat',[lower,upper,upper,lower],[point(k,0),point(k,1),point(f,1),point(f,0)]);
+    for(const v of [.158,.423,.744]){
+      b.face('flat',tint(0x9c988b,gain),[point(k,v,1.008),point(k,v+.013,1.008),
+        point(f,v+.013,1.008),point(f,v,1.008)]);
+    }
+    b.beam('flat',tint(0xfff1d8,gain),point(k,.003),point(k,.958),.053,.066,false);
+  }
+  b.tube('flat',0xf3cb87,[0,24.538,0],[0,24.859,0],.133,.075,6);
+}
 function gothic(b,r,x,z) {
   // A pair of narrow spires peeks through the blue commercial blocks.
-  const cream=0xc8bc9e,gray=0x938a7b,slate=0x545e60;
+  const cream=0xf2e5cf,gray=0xbeb9a3,slate=0x545e60;
   const lancet=(x,y,z,w,h,col=0x4c5755)=>{
     const l=x-w*.5,e=x+w*.5,u=y+h-w*.60;
     b.face('flat',col,[[l,y,z],[e,y,z],[e,u,z],[x,y+h,z],[l,u,z]]);
@@ -127,30 +166,30 @@ function gothic(b,r,x,z) {
     b.beam('stone',cream,[l,u,z+.02],[x,y+h,z+.024],.058,.061);
     b.beam('stone',cream,[e,u,z+.02],[x,y+h,z+.024],.058,.061);
   };
-  b.at(x,-.14,z,.031,()=>{
+  b.at(x,-.14,z,-.112,()=>{
     b.box('stone',cream,0,5.784,0,12.93,11.831,11.22,31);
-    b.face('stone',0xb7af9b,[[-6.466,11.674,5.622],[6.461,11.674,5.622],[0,16.39,5.622]]);
+    b.face('stone',0xe8dec7,[[-6.466,11.674,5.622],[6.461,11.674,5.622],[0,16.39,5.622]]);
     for(const s of [-1,1]){
       const x=s*5.061;
       b.at(x,0,4.21,0,()=>{
-        b.box('stone',0xd1c4aa,0,7.143,0,3.713,14.515,3.956,31);
+        b.box('stone',0xf3ebd7,0,7.143,0,3.713,14.515,3.956,31);
         for(const y of [5.66,10.446,13.87,14.577]){
           b.box('stone',tint(cream,r(.92,1.11)),0,y,0,3.983,.271,4.149);
         }
-        b.box('stone',0xb9ac91,0,15.779,0,3.231,2.597,3.513,31);
+        b.box('flat',0xe2d6c3,0,15.779,0,3.231,2.597,3.513,31);
         b.box('stone',cream,0,17.104,0,3.454,.292,3.674);
         for(const q of [-1,1]){
-          b.box('stone',0xe8ddc6,q*1.713,7.18,1.992,.241,14.41,.349,29);
-          b.tube('stone',0xceba9a,[q*1.51,14.51,1.497],[q*1.51,18.481,1.497],.231,.123,6,true);
-          b.tube('stone',cream,[q*1.51,18.433,1.497],[q*1.51,20.131,1.497],.276,.014,5,false);
+          b.box('flat',0xeee7d4,q*1.713,7.18,1.992,.241,14.41,.349,29);
+          b.tube('flat',0xe0d5c2,[q*1.51,14.51,1.497],[q*1.51,18.481,1.497],.231,.123,6,true);
+          b.tube('flat',cream,[q*1.51,18.433,1.497],[q*1.51,20.131,1.497],.276,.014,5,false);
           lancet(q*.716,11.01,1.984,.853,2.57);
           lancet(q*.59,14.784,1.784,.819,2.064,0x353931);
         }
         for(const side of [-1,1]) b.at(side*1.658,0,0,side*PI*.5,()=>{
           for(const q of [-1,1])lancet(q*.61,14.779,.113,.783,2.06,0x464e4b);
         });
-        b.tube('stone',tint(0x9d9783,1.07),[0,17.245,0],[0,18.29,0],2.152,1.66,8,true,PI/8);
-        b.tube('stone',0xa79e8a,[0,18.29,0],[0,24.775,0],1.671,.065,8,true,PI/8);
+        b.tube('stone',0xd6cbb8,[0,17.245,0],[0,18.29,0],2.152,1.66,8,true,PI/8);
+        spire(b);
         b.tube('flat',gray,[0,24.612,0],[0,25.86,0],.082,.041,6,false);
         b.box('flat',gray,0,25.481,0,.596,.08,.063,31);
       });
@@ -163,7 +202,7 @@ function gothic(b,r,x,z) {
     for(const k of [-1,0,1])lancet(1.47*k,5.263,5.633,.818,3.994);
     b.face('stone',slate,[[-6.62,11.61,-5.7],[-6.62,11.61,5.7],[0,16.46,5.7],[0,16.46,-5.7]]);
     b.face('stone',slate,[[6.62,11.61,5.7],[6.62,11.61,-5.7],[0,16.46,-5.7],[0,16.46,5.7]]);
-  });
+  },0,0,.836,.879,.836);
 }
 function lowRing(b,r){
   // Low peripheral structures ground the distant skyline behind moving trees.
@@ -186,10 +225,11 @@ function lowRing(b,r){
   }
 }
 export function skyline(b) {
+  highGlass(b);
   const r=rng(52921);
   b.section('northern-skyline',()=>{
     for(const q of northBlocks)tower(b,r,q);
-    gothic(b,r,13.934,-82.102);
+    gothic(b,r,12.764,-81.961);
   });
   b.section('east-blocks',()=>{for(const q of eastBlocks)tower(b,r,q)});
   b.section('west-blocks',()=>{for(const q of westBlocks)tower(b,r,q)});

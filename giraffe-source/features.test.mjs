@@ -104,3 +104,46 @@ test('both ears share their cloth and close the UV seam on the rear surface',()=
   }
 });
 
+// In portrait at 18° the lower socket fills much of the picture. The
+// perimeter of each moving eyelid must end *inside* the sculpt, with a
+// continuous contact even between vertices and on the lower-density face.
+test('the outer eyelid settles under the coat on both sides of the skull',t=>{
+  for(const lite of [false,true]){
+    const a=actor(lite);
+    const ray=new T.Raycaster(),from=new T.Vector3(),v=new T.Vector3();
+    const p=new T.Vector3(),q=new T.Vector3();
+    let lowest=Infinity,checked=0;
+    const eyes=a.skull.children.filter(n=>n.name==='Глаз');
+    assert.equal(eyes.length,2);
+    for(const eye of eyes){
+      const side=Math.sign(eye.position.z);
+      const axis=new T.Vector3(0,0,-side).transformDirection(eye.matrixWorld);
+      const part=eye.children.find(n=>n.name.startsWith('Подвижные'));
+      const geo=part.geometry,positions=geo.attributes.position;
+      for(const group of islands(geo)){
+        if(group.length<16)continue; // a lash, not the lid
+        const rim=group.filter(i=>{
+          v.fromBufferAttribute(positions,i);
+          return (v.x/.060)**2+((v.y+.059*v.x)/.050)**2>.787;
+        });
+        assert.equal(rim.length,lite?8:23);
+        for(let i=0;i<rim.length-1;i++){
+          p.fromBufferAttribute(positions,rim[i]);
+          q.fromBufferAttribute(positions,rim[i+1]);
+          for(const alpha of [0,.5,1]){
+            v.copy(p).lerp(q,alpha);
+            from.copy(v);from.z+=.08*side;
+            ray.set(eye.localToWorld(from),axis);
+            const first=ray.intersectObject(a.face,false)[0];
+            assert.ok(first&&first.distance<.079);
+            lowest=Math.min(lowest,.08-first.distance);
+            checked++;
+          }
+        }
+      }
+    }
+    assert.ok(checked>=84);
+    t.diagnostic(JSON.stringify({lite,checked,clearanceMM:+(lowest*1000).toFixed(2)}));
+  }
+});
+

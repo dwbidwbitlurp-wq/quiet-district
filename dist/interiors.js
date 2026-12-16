@@ -85,7 +85,7 @@ const functions=`
     vec2 d=vec2(z,y-8.28);
     float a=length(d);
     float r=1.-smoothstep(1.775,1.845,a);
-    r*=.13+.87*smoothstep(.08,.14,min(z,abs(d.y)));
+    r*=.13+.87*smoothstep(.103,.163,min(z,abs(d.y)));
     r*=.37+.63*smoothstep(.018,.056,min(abs(a-1.19),abs(a-1.48)));
     return max(w,r);
   }
@@ -195,11 +195,11 @@ const surface=`
       float attenuation = max(.01,grain)*rough;
       float pass=1.;
       if(m==16.) {
-        pass=p.x>29.2?(p.z> -12.?5.92:.859):.326;
+        pass=p.x>29.2?(p.z> -12.?5.92:.652):.279;
         // Outward faces read as darker street reflections, not lit display boards.
         if((p.x>29.2 && n.x>.3)||(p.z< -19. && n.z<-.3)||(p.z> -5. && n.z>.3)) pass=.27;
       } else if(m==17.) {
-        pass=n.x>.3?.36:2.08;
+        pass=n.x>.3?.36:1.239;
       } else if(m==18.) {
         // Dirt settles against the rebates of the old three-by-four sashes.
         vec2 cell=fract(vec2((p.x+(p.x< -7.86?10.55:7.3))*1.3043478,(p.y-1.02)*1.33333));
@@ -253,20 +253,26 @@ const surface=`
       float reflection=eastLight(vec2(p.z+.392*t0,p.y+.449*t0));
       // West-facing shafts bounce off the broken pews and damp sanctuary
       // boards. The grazing return reaches the floor, not the high ceiling.
-      float warm=1.61+2.883*(1.-smoothstep(.36,2.32,p.y));
+      float warm=1.61+3.681*(1.-smoothstep(.36,2.32,p.y));
       spill+=visibility.y*reflection*(.17+.77*max(.0,dot(n,vec3(.86,.43,.27))))*
-             (.39+detail*.69)*smoothstep(14.,21.,p.x)*smoothstep(-15.,-12.6,p.z)*warm;
+             (.39+detail*.69)*smoothstep(14.,21.,p.x)*smoothstep(-16.2,-13.7,p.z)*warm;
       col=albedo*(visibility.z*indirect*mix(floorShade,1.,yn*yn)+vec3(1.,.654,.304)*spill);
       if(m==3.&&n.y>.8) {
         vec3 ray=reflect(-V,vec3(0.,1.,0.));
         ray.xz+=(vec2(streak,detail)-vec2(.72))*.063;
         vec2 hit=p.zy+ray.zy*min(80.,(29.63-p.x)/max(.021,ray.x));
         float e=eastLight(hit)*smoothstep(.04,.24,ray.x);
+        // The wet boards reflect both sharp muntins and a broader patch
+        // of amber air in front of the reredos. Anchor both to the same ray.
+        vec2 diffuseHit=(hit-vec2(-11.48,4.364))/vec2(2.392,2.77);
+        float diffuseReflection=exp2(-1.879*dot(diffuseHit,diffuseHit))*smoothstep(.14,.55,ray.x);
         hit=p.xy+ray.xy*min(80.,(19.63+p.z)/max(.021,-ray.z));
         float s=sideLight(hit)*smoothstep(.04,.24,-ray.z)*step(6.,hit.x)*step(hit.x,29.9);
         float pooling=smoothstep(.22,.82,broad+.16*(detail-.65));
-        float glint=visibility.z*(e*.417+s*.22)*pow(1.-max(V.y,.0),2.)*pooling;
-        col+=vec3(1.,.615,.252)*glint*clamp((detail-.43)*2.35,.0,1.)*max(.01,broad-.19);
+        float sharp=(e*.479+s*.225)*pooling*max(.01,broad-.19);
+        float mist=diffuseReflection*(.051+.183*pooling);
+        float glint=visibility.z*(sharp+mist)*pow(1.-max(V.y,.0),2.);
+        col+=vec3(1.,.615,.252)*glint*clamp((detail-.418)*2.35,.0,1.);
       }
     } else {
       vec3 visibility=roomVisibility(p,false);
@@ -1105,12 +1111,13 @@ function wallKit(api,end,depth) {
   }
   function rose(z,y,r){
     const count=api.software?32:64,pt=(a,s)=>[z+Math.cos(a)*s,y+Math.sin(a)*s];
+    const tints=[0xefc67e,0xecc47b,0xf1c987,0xe5b86d,0xf1c481,0xe7b56c,0xedc47a,0xecc278];
     for(let j=0;j<count;j++){
       const a=TAU*j/count,b=TAU*(j+1)/count;
       const rad=a=>2/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a)));
       const v=pt(a,r),w=pt(b,r);
       infill(v,w,pt(b,rad(b)),pt(a,rad(a)),0xb59772,LIME);
-      sheet([z,y],v,w,null,0xeec47d,ROSE);
+      sheet([z,y],v,w,null,tints[Math.floor(j*16/count)%8],ROSE);
       if(j%4===0)beam(P(...pt(a,r*.642)),P(...pt(a,r-.072)),.039,.044,TRIM);
     }
     // More segments on the outer stone lip than on the brass centre. Each
@@ -1118,7 +1125,7 @@ function wallKit(api,end,depth) {
     for(const [radius,thick,c,span,steps] of [
       [r+.12,.165,0x8b6a48,.30,64],[r-.025,.064,0x4e301d,.093,48],
       [r*.806,.029,TRIM,.071,48],[r*.64,.034,TRIM,.08,40],
-      [r*.18,.032,BRONZE,.078,24]
+      [r*.119,.035,BRONZE,.078,24]
     ]){
       const n=api.software?steps/2:steps;
       for(let j=0;j<n;j++){
@@ -1127,8 +1134,10 @@ function wallKit(api,end,depth) {
         wedge(A,B,C,D,c,span>.2?STONE:TIMBER,-span,span,true);
       }
     }
-    rect(z-.098,z+.098,y-r,y+r,.268,TRIM,TIMBER);
-    rect(z-r,z+r,y-.103,y+.103,.284,TRIM,TIMBER);
+    rect(z-.132,z+.132,y-r,y+r,.268,TRIM,TIMBER);
+    rect(z-r,z+r,y-.138,y+.138,.284,TRIM,TIMBER);
+    api.rod(P(z,y,-.177),P(z,y,.177),.199,.199,0x6a462c,TIMBER,12);
+    api.rod(P(z,y,-.198),P(z,y,-.175),.063,.089,BRONZE,BRASS,8);
     halo(P(z,y,-.33),[0,0,1],4.6,4.6,.245);
   }
   return {P,rect,sheet,wedge,gothic,lancet,rose};
@@ -1444,6 +1453,72 @@ function chapelShell(api){
 }
 
 
+// Walnut reredos with a smaller, two-centred panel beneath the round window.
+// The lit altar remains a separate object so the player can walk behind it.
+function sanctuary(api){
+  const {box,rod,block,rand,software}=api;
+  for(const s of [-1,1]){
+    const z=-12+s*2.243;
+    box(29.271,2.284,z,.391,4.199,.37,0x61442d);
+    box(29.19,1.736,z,.573,3.101,.566,CARVED);
+    box(29.175,.482,z,.686,.609,.706,TRIM);
+    box(29.204,4.14,z,.651,.233,.593,0x864e32);
+    block(28.847,29.609,z-.331,z+.331);
+    for(const h of [1.341,2.558,3.172])box(29.188,h,z,.599,.078,.602,0x915c35);
+    box(29.238,4.296,z,.539,.095,.493,0x693819);
+    rod([29.226,4.31,z],[29.226,4.704,z],.204,.151,0x885230,TIMBER,8,false);
+    rod([29.226,4.675,z],[29.226,4.77,z],.18,.17,0x926639,BRASS,8);
+    rod([29.226,4.754,z],[29.226,s>0?5.253:4.942,z],.151,s>0?.019:.101,0x5c3422,TIMBER,8);
+  }
+  const crown=wallKit(api,true,29.17);
+  const low=crown.gothic(-12,2.122,4.34,6.18,12),high=crown.gothic(-12,2.348,4.34,6.406,12);
+  for(let i=1;i<low.length;i++){
+    crown.wedge(low[i-1],low[i],high[i],high[i-1],0x76462d,TIMBER,-.1365,.1365,true);
+    crown.sheet([-12,4.287],low[i-1],low[i],null,0x684128,TIMBER,.047);
+  }
+  block(28.853,29.609,-13.93,-10.07);
+  box(29.148,2.867,-12,.251,4.59,3.794,0x6f462f);
+  for(let i=0;i<19;i++){
+    box(28.998,2.924,-13.781+.198*i,.073,4.344,.192,0x52321f,TIMBER,0,0,0,rand(.71,1.24));
+  }
+  box(29.142,.431,-12,.599,.497,3.882,0x5f3b26,TIMBER);
+  box(29.096,.663,-12,.566,.091,3.934,0x965e3b,TIMBER);
+  for(const h of [.781,1.522])box(28.935,h,-12,.18,.152,3.875,CARVED);
+  // A darker recess and raised gilt fillet hold the cross above the boards.
+  const inset=wallKit(api,true,28.882);
+  box(28.917,2.994,-12,.166,2.946,2.036,0x503322,TIMBER);
+  const inner=inset.gothic(-12,.996,4.45,5.723,12);
+  const outer=inset.gothic(-12,1.141,4.45,5.905,12);
+  for(let j=1;j<inner.length;j++){
+    const a=inner[j-1],b=inner[j],c=outer[j],d=outer[j-1];
+    inset.sheet([-12,4.397],a,b,null,0x4e2f1e,TIMBER,-.028);
+    inset.wedge(a,b,c,d,0xa97545,TIMBER,-.087,.124,true);
+    if(!software){
+      const blend=(a,b,f)=>[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];
+      inset.sheet(blend(a,d,.22),blend(b,c,.22),blend(b,c,.43),blend(a,d,.43),0xd6ac60,BRASS,-.091);
+    }
+  }
+  for(const s of [-1,1]){
+    const z=-12+s*1.064;
+    box(28.894,2.982,z,.194,2.972,.147,0x976440);
+    box(28.792,2.988,z-.022*s,.032,2.966,.036,0xd7ae69,BRASS);
+    for(const y of [1.603,4.412])box(28.883,y,z,.237,.136,.238,0xb68753,TIMBER);
+    // Flat panel returns catch the last light through the side windows.
+    const u=-12+s*1.521;
+    box(28.961,3.28,u,.105,3.313,.613,0x68422b);
+    for(const y of [1.747,3.759,4.884])box(28.90,y,u,.066,.094,.657,0x8c5a36);
+    for(const side of [-1,1])box(28.906,3.312,u+side*.273,.066,3.185,.06,0x815130);
+  }
+  box(28.799,3.514,-12,.129,2.973,.141,0xf2c67b,BRASS);
+  box(28.797,4.067,-12,.132,.179,1.622,0xefd18a,BRASS);
+  rod([28.681,4.067,-12],[28.741,4.067,-12],.095,.136,0xb87a3d,BRASS,10);
+  rod([28.665,4.067,-12],[28.684,4.067,-12],.047,.063,0xd7af71,BRASS,10);
+  for(const s of [-1,1]){
+    box(28.793,4.067,-12+s*.777,.148,.22,.078,0xc8924f,BRASS);
+    box(28.793,3.514+s*1.443,-12,.145,.096,.191,0xcc9752,BRASS);
+  }
+}
+
 function chapelContents(api){
   const {layer,box,rod,beam,face,block,shadow,halo,shaft,rand,pick,book,candle,fragments,cloth,strand}=api;
   layer('Chapel · walnut pews and rood screen',1);
@@ -1521,35 +1596,7 @@ function chapelContents(api){
   beam([17.357,.285,-4.862],[17.774,.953,-5.187],.111,.131,0x785238);
   block(16.979,18.547,-5.865,-4.659,false);
   shadow(17.803,.149,-5.247,1.346,1.074,.44);
-  for(const s of [-1,1]){
-    const z=-12+s*2.243;
-    box(29.271,2.978,z,.391,5.587,.37,0x61442d);
-    box(29.19,1.736,z,.573,3.101,.566,CARVED);
-    box(29.175,.482,z,.686,.609,.706,TRIM);
-    box(29.204,4.14,z,.651,.233,.593,0x864e32);
-    block(28.847,29.609,z-.331,z+.331);
-    for(const h of [1.341,2.558,3.172])box(29.188,h,z,.599,.078,.602,0x915c35);
-  }
-  const crown=wallKit(api,true,29.17);
-  const low=crown.gothic(-12,2.122,4.34,6.18,12),high=crown.gothic(-12,2.348,4.34,6.406,12);
-  for(let i=1;i<low.length;i++){
-    crown.wedge(low[i-1],low[i],high[i],high[i-1],0x76462d,TIMBER,-.1365,.1365,true);
-  }
-  block(28.853,29.609,-13.93,-10.07);
-  box(29.148,2.867,-12,.251,4.59,3.794,0x6f462f);
-  for(let i=0;i<19;i++){
-    box(28.998,2.924,-13.781+.198*i,.073,4.344,.192,0x52321f,TIMBER,0,0,0,rand(.71,1.24));
-  }
-  for(const h of [.781,1.522,5.114])box(28.935,h,-12,.18,.152,3.875,CARVED);
-  box(28.799,3.514,-12,.129,2.973,.141,0xe6b674,BRASS);
-  box(28.797,4.067,-12,.132,.179,1.622,0xdfad63,BRASS);
-  // Patinated edge of the old sanctuary cross. The dull raised brass
-  // catches the reflected light but does not behave as an emissive sign.
-  rod([28.685,4.067,-12],[28.732,4.067,-12],.098,.131,0xab7138,BRASS,10);
-  for(const s of [-1,1]){
-    box(28.793,4.067,-12+s*.777,.148,.22,.078,0xc8924f,BRASS);
-    box(28.793,3.514+s*1.443,-12,.145,.096,.191,0xcc9752,BRASS);
-  }
+  sanctuary(api);
   layer('Chapel · altar, candles and book',1);
   // Worn altar, its missing cloth curled at the front.
   box(25,.869,-12,1.166,.186,3.138,0x83573a);
@@ -2615,6 +2662,7 @@ function sunDust(T,group,id){
     cloud([29.24,5.62,-7.49],[21.391,.205,-9.877],1.554,172);
     cloud([29.22,8.371,-12],[17.182,.458,-13.534],1.632,119);
     cloud([21.942,4.27,-19.245],[16.65,.24,-15.103],1.474,62);
+    cloud([29.02,6.17,-7.41],[13.31,.558,-15.915],1.328,117);
   }else{
     cloud([-13.61,3.71,-28.725],[-9.53,.37,-25.83],.91,119);
     cloud([-13.289,3.51,-28.691],[-15.72,.47,-25.147],.894,44);

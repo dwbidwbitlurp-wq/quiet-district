@@ -10,16 +10,19 @@ function workCanvas(w,h) {
 }
 function rawImage(image){
   const {width:w,height:h,data}=image;
-  const canvas=workCanvas(w,h), c=canvas.getContext('2d',{willReadFrequently:true});
-  const ready=c.createImageData(w,h), dst=ready.data,channels=data.length/(w*h);
-  const mul=data instanceof Float32Array?255:1;
-  for(let i=0,k=0;i<dst.length;i+=4,k+=channels){
-    dst[i]=data[k]*mul;
-    dst[i+1]=data[k+(channels>1?1:0)]*mul;
-    dst[i+2]=data[k+(channels>2?2:0)]*mul;
-    dst[i+3]=channels>3?data[k+3]*mul:255;
-  }
-  c.putImageData(ready,0,0);return canvas;
+  const canvas=workCanvas(w,h);
+  try{
+    const c=canvas.getContext('2d',{willReadFrequently:true});
+    const ready=c.createImageData(w,h), dst=ready.data,channels=data.length/(w*h);
+    const mul=data instanceof Float32Array?255:1;
+    for(let i=0,k=0;i<dst.length;i+=4,k+=channels){
+      dst[i]=data[k]*mul;
+      dst[i+1]=data[k+(channels>1?1:0)]*mul;
+      dst[i+2]=data[k+(channels>2?2:0)]*mul;
+      dst[i+3]=channels>3?data[k+3]*mul:255;
+    }
+    c.putImageData(ready,0,0);return canvas;
+  }catch(error){releaseCanvas(canvas);throw error;}
 }
 // A mobile browser can defer releasing backing stores long after these
 // canvases become unreachable. Keep at most two scratch surfaces live.
@@ -32,12 +35,17 @@ function releaseCanvas(canvas){
 // the browser could not allocate one. Filtering keeps alpha premultiplied
 // until the four source samples are combined, avoiding dark leaf fringes.
 function dataPyramid(image,limit,cutout,levelsMax){
-  let {width:w,height:h,data}=image;
+  const {width:w,height:h,data}=image;
   if((w&(w-1))||(h&(h-1))||w>limit||h>limit||data.length!==w*h*4||
       !(data instanceof Uint8Array||data instanceof Uint8ClampedArray))return null;
-  const levels=[];
-  let pixels=new Uint32Array(w*h);
+  const pixels=new Uint32Array(w*h);
   new Uint8Array(pixels.buffer).set(data);
+  return levelsFrom(pixels,w,h,cutout,levelsMax);
+}
+// One readback per input. The remaining levels are 2x2 box averages of
+// the previous one, not temporary canvases with new GPU backing stores.
+function levelsFrom(pixels,w,h,cutout,levelsMax){
+  const levels=[];
   for(let level=0;level<levelsMax;level++){
     levels.push({data:pixels,w,h,wm:w-1,hm:h-1});
     if(Math.max(w,h)<=(cutout?64:4)||level+1>=levelsMax)break;
@@ -48,6 +56,14 @@ function dataPyramid(image,limit,cutout,levelsMax){
       const a=pixels[left],b=pixels[right],c=pixels[left+down],e=pixels[right+down];
       const A=a>>>24,B=b>>>24,C=c>>>24,E=e>>>24;
       const alpha=A+B+C+E;
+      if(alpha===1020){
+        // Opaque textures dominate street surfaces. Red and blue have
+        // enough space between them to average both in a packed word.
+        const rb=(a&0xff00ff)+(b&0xff00ff)+(c&0xff00ff)+(e&0xff00ff)+0x20002;
+        const g=(a&0xff00)+(b&0xff00)+(c&0xff00)+(e&0xff00)+0x200;
+        next[d]=0xff000000|(rb>>>2&0xff00ff)|(g>>>2&0xff00);
+        continue;
+      }
       if(!alpha)continue;
       const r=((a&255)*A+(b&255)*B+(c&255)*C+(e&255)*E)/alpha;
       const g=((a>>8&255)*A+(b>>8&255)*B+(c>>8&255)*C+(e>>8&255)*E)/alpha;
@@ -63,30 +79,21 @@ function readPyramid(image,limit,cutout,levelsMax=9) {
     const raw=dataPyramid(image,limit,cutout,levelsMax);
     if(raw)return raw;
   }
-  let src=image.data&&typeof image.data!=='function'?rawImage(image):image;
   const scale=Math.min(1,limit/Math.max(image.width,image.height));
-  let w=clamp(closestPower(image.width*scale),1,limit);
-  let h=clamp(closestPower(image.height*scale),1,limit);
-  const levels=[];
+  const w=clamp(closestPower(image.width*scale),1,limit);
+  const h=clamp(closestPower(image.height*scale),1,limit);
+  const canvas=workCanvas(w,h);
+  let src=image;
   try {
-    for(let level=0;level<levelsMax;level++) {
-      const canvas=workCanvas(w,h);
-      try {
-        const c=canvas.getContext('2d',{willReadFrequently:true});
-        c.imageSmoothingEnabled=true;c.imageSmoothingQuality=level?'low':'medium';
-        c.drawImage(src,0,0,w,h);
-        const bytes=c.getImageData(0,0,w,h).data;
-        levels.push({data:new Uint32Array(bytes.buffer,bytes.byteOffset,w*h),w,h,wm:w-1,hm:h-1});
-      }finally{
-        if(src!==image)releaseCanvas(src);
-        src=canvas;
-      }
-      if(Math.max(w,h)<=(cutout?64:4))break;
-      w=Math.max(w>>1,1);h=Math.max(h>>1,1);
-    }
-    return levels;
+    if(image.data&&typeof image.data!=='function')src=rawImage(image);
+    const c=canvas.getContext('2d',{willReadFrequently:true});
+    c.imageSmoothingEnabled=true;c.imageSmoothingQuality='medium';
+    c.drawImage(src,0,0,w,h);
+    const texels=c.getImageData(0,0,w,h).data;
+    return levelsFrom(new Uint32Array(texels.buffer,texels.byteOffset,w*h),w,h,cutout,levelsMax);
   }finally{
     if(src!==image)releaseCanvas(src);
+    releaseCanvas(canvas);
   }
 }
 export function textureBank(compact=false){
@@ -136,17 +143,19 @@ export function textureBank(compact=false){
     if(atlasCache.has(source))return atlasCache.get(source);
     try {
       const roomBank=[],sw=source.width/4,sh=source.height/4;
-      for(let i=0;i<16;i++){
-        const canvas=workCanvas(256,256);
-        try {
-          const c=canvas.getContext('2d',{willReadFrequently:true});
-          c.imageSmoothingEnabled=true;c.imageSmoothingQuality='medium';
+      const canvas=workCanvas(256,256);
+      try {
+        const c=canvas.getContext('2d',{willReadFrequently:true});
+        c.imageSmoothingEnabled=true;c.imageSmoothingQuality='medium';
+        for(let i=0;i<16;i++){
+          if(i)c.clearRect(0,0,256,256);
           c.drawImage(source,(i%4+1/48)*sw,((i>>2)+1/48)*sh,sw*23/24,sh*23/24,0,0,256,256);
-          const levels=readPyramid(canvas,256,false);
-          for(const level of levels)bytes+=level.data.byteLength;
+          const texels=c.getImageData(0,0,256,256).data;
+          const levels=levelsFrom(new Uint32Array(texels.buffer,texels.byteOffset,256*256),256,256,false,9);
           roomBank.push(levels);
-        }finally{releaseCanvas(canvas);}
-      }
+        }
+      }finally{releaseCanvas(canvas);}
+      for(const group of roomBank)for(const level of group)bytes+=level.data.byteLength;
       atlasCache.set(source,roomBank);images++;
       return roomBank;
     } catch (error) {

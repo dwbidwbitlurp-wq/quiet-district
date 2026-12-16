@@ -581,3 +581,27 @@ test('paired shaft sections share one axis and cannot double the brightness edge
     assert.ok(pairs>0);
   }
 });
+
+test('rose has leaded panes around two broad mullions; brass rests against the screen',()=>{
+  for(const {rooms} of [high,basic]){
+    const chapel=rooms.find(g=>g.userData.area==='chapel');
+    const material=hit=>hit.object.geometry.attributes.roomTile.getX(hit.face.a);
+    const ray=(y,z)=>{
+      const cast=new THREE.Raycaster(new THREE.Vector3(26.55,y,z),new THREE.Vector3(1,0,0),0,3.54);
+      return cast.intersectObject(chapel,true).filter(o=>o.object.geometry.attributes.roomTile);
+    };
+    for(const [y,z] of [[8.39,-11.167],[9.1,-11.884]]){
+      const [mullion,glass]=ray(y,z);
+      assert.equal(material(mullion),0);
+      assert.equal(material(glass),17);
+      assert.ok(glass.distance-mullion.distance>.12);
+    }
+    assert.equal(material(ray(8.952,-11.427)[0]),17);
+    for(const [y,z] of [[3.116,-12.003],[4.053,-11.456]]){
+      const [relief,board]=ray(y,z);
+      assert.equal(material(relief),21);
+      assert.equal(material(board),0);
+      assert.ok(board.distance-relief.distance<=.13);
+    }
+  }
+});

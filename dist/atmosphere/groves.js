@@ -78,6 +78,14 @@ export function makeGroves(ctx,paint,wood) {
         [x+dx*len,y-.02,z+dz*len,rad*.08]
       ],5,.8,.052,2);
     }
+    // The trees along the exposed margins have grown into a cross
+    // wind. Keep the established trunk and its clearance at walking height.
+    const windswept=z< -33 && (x< -17 || x>16);
+    const heading=hash(Math.round(x*53),Math.round(z*37),362)*TAU;
+    const wind=windswept ? .38 : 0;
+    const pushX=wind*Math.cos(heading),pushZ=wind*Math.sin(heading);
+    const spread=wind*(.5-hash(Math.round(x*111),Math.round(z*37),124));
+
     // Pivot each spray around its centre, keeping both axes perpendicular.
     // Independent shears here can make a crown look like a set of spikes.
     const spray=(sprite,px,py,pz,w,h,yaw,pitch,nx,ny,nz,lum,level)=>{
@@ -104,8 +112,9 @@ export function makeGroves(ctx,paint,wood) {
       const origin=collar(Math.max(y+1.99+rad*.37,start));
       const angle=i*2.39+a(-.29,.29);
       const dx=Math.cos(angle),dz=Math.sin(angle);
-      const length=r*a(.55,.88)*(index===5?.74:1);
-      const tipY=origin[1]+h*a(.123,.207);
+      const sway=pushX*dx+pushZ*dz;
+      const length=r*a(.55,.88)*(index===5?.74:1)*(1+sway+spread);
+      const tipY=origin[1]+h*(a(.123,.207)-.18*sway-.17*spread);
       const tipX=origin[0]+dx*length,tipZ=origin[2]+dz*length;
       const middle=[mix(origin[0],tipX,.51)+a(-.14,.14),mix(origin[1],tipY,.32),
         mix(origin[2],tipZ,.51)+a(-.14,.14),rad*.29];
@@ -139,9 +148,10 @@ export function makeGroves(ctx,paint,wood) {
     for(let i=0;i<crown;i++){
       const angle=a(0,TAU),dist=Math.sqrt(rand())*r*.71;
       const vx=Math.cos(angle),vz=Math.sin(angle);
-      const px=x+twistX*.9+vx*dist,pz=z+twistZ*.9+vz*dist;
-      const w=r*a(.84,1.34), hh=w*a(.73,.97);
-      const py=y+h*a(.642,.916)+.08*(r-dist);
+      const push=r*.56;
+      const px=x+twistX*.9+vx*dist+pushX*push,pz=z+twistZ*.9+vz*dist+pushZ*push;
+      const w=r*a(.84,1.34)*(1+spread), hh=w*a(.73,.97)*(1-.87*spread);
+      const py=y+h*(a(.642,.916)-.26*spread)+.08*(r-dist);
       const pitch=i%3===0?a(.83,1.42):a(-.71,.59);
       spray(i%3===0?P.oak:P.lime,px,py,pz,w,hh,angle+a(-.74,.81),pitch,
         vx*.48,a(.59,1.11),vz*.48,bright*a(.79,1.12),i<8?0:i<18?1:2);
@@ -158,7 +168,7 @@ export function makeGroves(ctx,paint,wood) {
     }
   }
 
-  function bush(x,y,z,r,h,density=1) {
+  function bush(x,y,z,r,h,density=1,verge=null) {
     count.bushes++;
     const rand=random((hash(Math.round(x*160),Math.round(z*160),39)*0x7fffffff)|0);
     const a=(lo,hi)=>lo+(hi-lo)*rand();
@@ -167,9 +177,16 @@ export function makeGroves(ctx,paint,wood) {
     for(let i=0;i<n;i++) {
       const t=(i+rand())/n*TAU;
       const d=r*Math.sqrt(rand())*.72;
-      const w=r*a(.82,1.46),height=h*a(.68,1.19)*(1-.32*d/r);
-      const dx=Math.cos(t),dz=Math.sin(t);
-      card(i%4?P.bramble:P.nettles,x+d*dx,y-.016,z+d*dz,w,height,t+a(-.84,.85),baseLight*a(.75,1.4),{
+      let w=r*a(.82,1.46),height=h*a(.68,1.19)*(1-.32*d/r);
+      const dx=Math.cos(t),dz=Math.sin(t),cx=x+d*dx,cz=z+d*dz;
+      if(verge){
+        // A trampled pocket on the side of a tall bush keeps a nearby
+        // leaf from filling the lens of a crouched visitor.
+        const worn=1-smooth(.39,1.03,Math.hypot(cx-verge[0],cz-verge[1]));
+        height=mix(height,Math.min(height,.88),worn);
+        w*=1-.19*worn;
+      }
+      card(i%4?P.bramble:P.nettles,cx,y-.016,cz,w,height,t+a(-.84,.85),baseLight*a(.75,1.4),{
         rise:h*a(-.14,.14), leanX:dx*r*.17, leanZ:dz*r*.17,wind:a(.18,.46),
         nx:dx*.43,nz:dz*.43,ny:1,bottom:.47,wrap:.51,flip:rand()<.5,
         tall:h>.81,level:i<5?0:i%3===0?2:1});
@@ -383,7 +400,7 @@ export function makeGroves(ctx,paint,wood) {
       [-17.2,0,-17.84,.76,.96],[-10.7,0,-17.12,.81,.74],
       [5.1,0,-6.8,.68,.94],[-6.53,0,-17.81,.78,.72],
       [-2.7,0,-35.92,1.27,1.28],[.36,0,-37.1,1.25,1.34],
-      [7.64,0,-37.74,1.88,1.78],[10.23,0,-37.85,1.26,1.07],
+      [7.64,0,-37.74,1.88,1.78,1,[7.12,-38.45]],[10.23,0,-37.85,1.26,1.07],
       [-2.43,0,-41.83,1.71,1.42],[1.14,0,-41.97,.83,.95],
       // The visitor bows to a hand from either trail. Leave even a
       // crouching player a clear line to its muzzle across these brambles.

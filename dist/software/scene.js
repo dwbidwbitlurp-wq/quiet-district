@@ -37,7 +37,7 @@ function makePacket(mesh,material,instance,group,T,textures,roomShade,floors) {
   const start=group?.start||0;
   const end=Math.min(start+(group?.count??Infinity),index?.length??count);
   const transform=new T.Matrix4(), normal=new T.Matrix3(),temp=new T.Color(),instTint=new T.Color();
-  const head={mesh,material,mat,world,flags,roomTiles,wind,grass,index,start,end,count,dynamic,cameraSpace,instance,
+  const head={mesh,material,mat,world,flags,roomTiles,wind,brushRange:0,index,start,end,count,dynamic,cameraSpace,instance,
     cells:[],view:new Float32Array(count*6),mask:new Uint8Array(count),stamp:new Uint32Array(count)};
   function refresh(initial=false) {
     if(instance>=0){
@@ -72,14 +72,20 @@ function makePacket(mesh,material,instance,group,T,textures,roomShade,floors) {
       if(wind){
         const phase=(Math.round((x*.57+z*.74+y*.11)*1024/(Math.PI*20)))&1023;
         const flex=attr.flex.getX(i);
-        // Keep phase | wind gain | foot-pressure gain together so nearby
-        // motion needs no extra buffer or search through the grass cards.
-        let press=0;
-        if(grass&&flex>.09&&y>.045&&y<1.6&&(!nor||nor.getY(i)>.58)){
-          const h=Math.max(0,(y-.76)/.84);
+        // Phase, gust strength, foot pressure and shoulder pressure occupy
+        // 10 + 8 + 8 + 6 bits: no extra storage per grass vertex.
+        let press=0,shoulder=0;
+        // A hanging vine flexes at its lower end, but must never take
+        // ground pressure. Only the raised edge folds around the camera.
+        const top=uv?.normalized?(uv.getY(i)*4)%1>.5:grass;
+        if(top&&flex>.09&&y>.045&&y<2.22&&(!nor||nor.getY(i)>.58)){
+          const h=Math.max(0,Math.min(1,(y-.76)/.84));
           press=Math.round(255*Math.min(1,flex*2.22)*(1-h*h*(3-2*h)));
+          const k=Math.max(0,Math.min(1,(y-.86)/.32));
+          shoulder=Math.round(63*k*k*(3-2*k));
+          head.brushRange=Math.max(head.brushRange,shoulder?1.64:.59);
         }
-        wind[i]=phase|(Math.round(255*flex)<<10)|(press<<18);
+        wind[i]=phase|(Math.round(255*flex)<<10)|(press<<18)|(shoulder<<26);
       }
       if(initial && uv) {
         const a=uv.getX(i),b=uv.getY(i);
@@ -237,7 +243,7 @@ export function visibleCells(world,frame,quality){
       }
       const {x,y,z,radius}=cell;
       const d=-(m[2]*x+m[6]*y+m[10]*z+m[14]);
-      const r=head.grass&&frame.brush&&d-radius<3.8?radius+.59:radius;
+      const r=head.brushRange&&frame.brush&&d-radius<3.8?radius+head.brushRange:radius;
       if(d+r<frame.near||d-r>frame.far)continue;
       if(Math.abs(m[0]*x+m[4]*y+m[8]*z+m[12])>d*viewX+r*xOut ||
          Math.abs(m[1]*x+m[5]*y+m[9]*z+m[13])>d*viewY+r*yOut)continue;

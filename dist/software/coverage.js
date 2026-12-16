@@ -47,7 +47,7 @@ export function hiddenCell(f,g) {
   const m=f.matrix,{x,y,z,dx,dy,dz}=g;
   const distance=-(m[2]*x+m[6]*y+m[10]*z+m[14]);
   const ez=Math.abs(m[2])*dx+Math.abs(m[6])*dy+Math.abs(m[10])*dz;
-  if(distance-ez<=f.near||(g.head.grass&&f.brush&&distance-ez<=3.8))return false;
+  if(distance-ez<=f.near||(g.head.brushRange&&f.brush&&distance-ez<=3.8))return false;
   const wallX=m[0]*x+m[4]*y+m[8]*z+m[12],wallY=-(m[1]*x+m[5]*y+m[9]*z+m[13]);
   const ex=Math.abs(m[0])*dx+Math.abs(m[4])*dy+Math.abs(m[8])*dz;
   const ey=Math.abs(m[1])*dx+Math.abs(m[5])*dy+Math.abs(m[9])*dz;

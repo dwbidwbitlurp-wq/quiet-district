@@ -222,6 +222,43 @@ test('the lowering muzzle is visible through the plants from the chapel and main
   air.dispose();
 });
 
+test('both poses see through the canopy at the main and eastern glade openings',()=>{
+  const {air}=make();
+  // Conservatively treat every canopy cutout as solid, even the holes
+  // between individual leaves. The muzzle rises on the second pose.
+  const tri=Array.from({length:4},()=>new THREE.Vector3());
+  const rays=[];
+  for(const [x,z] of [[4,-38.9],[5.3,-39],[7.085,-38.43]]){
+    for(const y of [1.64,1.06])for(const point of [
+      [4.43,4.52,-47.72],[4.13,4.34,-47.69],[4.61,4.51,-47.69],[4.77,3.8,-47.64]
+    ]){
+      const eye=new THREE.Vector3(x,y,z),goal=new THREE.Vector3(...point);
+      const distance=eye.distanceTo(goal);
+      rays.push({distance,ray:new THREE.Ray(eye,goal.sub(eye).normalize())});
+    }
+  }
+  const hit=new THREE.Vector3();
+  let tested=0;
+  for(const mesh of air.flora.parent.children){
+    if(mesh.userData.softwareGrass||!mesh.geometry?.attributes.flex)continue;
+    const p=mesh.geometry.attributes.position;
+    for(let i=0;i<p.count;i+=4){
+      if(p.getZ(i)>-34||p.getZ(i)<-51||p.getX(i)<1||p.getX(i)>10)continue;
+      for(let j=0;j<4;j++)tri[j].fromBufferAttribute(p,i+j);
+      for(const {distance,ray} of rays){
+        tested++;
+        if(ray.intersectTriangle(tri[0],tri[1],tri[2],false,hit)||
+           ray.intersectTriangle(tri[2],tri[1],tri[3],false,hit)){
+          const d=hit.distanceTo(ray.origin);
+          assert.ok(d<.28||d>=distance,'overhang at '+hit.toArray().join(', '));
+        }
+      }
+    }
+  }
+  assert.ok(tested>1000);
+  air.dispose();
+});
+
 test('flowers on the potting bench stay rooted above a crouched visitor',()=>{
   const {ctx,air}=make('high',true);
   ctx.camera.position.set(12.702,1.06,-27.68);
@@ -359,16 +396,22 @@ test('one small airborne flock stays within the park and pauses for photographs'
   assert.equal(ctx.scene.children.length,0);
 });
 
-test('stone bridge stays clear and a later plant anchor cannot change hero grass drifts',()=>{
+test('stone bridge and landing stay clear; late anchors do not change hero grass drifts',()=>{
   function sample(extra){
     const ctx={colliders:[],vegetation:extra};registerLayout(ctx);
     const hero=[];
-    let west=0;
-    paintMeadow(ctx,{card(id,x,y,z,w,h){
+    let west=0,verge=0;
+    paintMeadow(ctx,{card(id,x,y,z,w,h,yaw,v,opts){
       if(Math.abs(x+26.388)<1.55&&Math.abs(z+49.66)<4.2)west++;
+      if(z> -47.1&&z< -43.7&&Math.abs(x+14.08)<2.2&&!opts.flat){
+        const reach=Math.abs(Math.cos(yaw)*w*.5)+Math.abs(opts.leanX||0);
+        assert.ok(Math.abs(x+14.08)-reach>=1.04,'stems do not poke through the landing');
+        verge++;
+      }
       if(z>27.5||(x>1&&x<8&&z< -39&&z> -46))hero.push([id,x,z,h]);
     }});
     assert.equal(west,0);
+    assert.ok(verge>=10);
     assert.ok(hero.length>300);
     return hero;
   }

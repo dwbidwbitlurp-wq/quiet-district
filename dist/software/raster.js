@@ -19,16 +19,25 @@ function project(p,i,f,near){
     const press=sw>>>18;
     if(press&&f.brush){
       const dx=x-f.inv[12],dz=z-f.inv[14];
-      if(dx*dx+dz*dz<8){
+      const distance2=dx*dx+dz*dz;
+      if(distance2<8){
+        const initialY=y;
         const trail=f.brush;
         const along=Math.max(0,Math.min(1,(dx*trail.x+dz*trail.y)*trail.z));
         const u=dx-trail.x*along,v=dz-trail.y*along;
         const amount=1-2.29*(u*u+v*v);
         if(amount>0){
-          const weight=amount*amount*(1-f.relax*along)*press/255;
+          const weight=amount*amount*(1-f.relax*along)*(press&255)/255;
           x+=(.93*u-.092*trail.x)*weight;
           z+=(.93*v-.092*trail.y)*weight;
           y-=Math.min(.31,.43*y)*weight;
+        }
+        const shoulder=press>>>8;
+        if(shoulder&&distance2<2.42){
+          const u=Math.max(0,(distance2-.24)/2.18);
+          const contact=1-u*u*(3-2*u);
+          const bend=Math.max(0,initialY-.67*f.inv[13]);
+          y=Math.min(y,initialY-contact*bend*shoulder/63);
         }
       }
     }

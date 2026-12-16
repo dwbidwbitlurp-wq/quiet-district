@@ -24,7 +24,7 @@ function chapelSun(x,y,z){
 }
 function eastGate(z,v){
   const u=Math.abs(z+12),r=Math.hypot(u,v-8.28);
-  const light=(1-smooth(1.69,1.91,r))*(.13+.87*smooth(.045,.15,Math.min(u,Math.abs(v-8.28))));
+  const light=(1-smooth(1.69,1.91,r))*(.13+.87*smooth(.076,.185,Math.min(u,Math.abs(v-8.28))));
   return Math.max(pane(u-4.45,v,1.185,1.37,5.48,7.88),light);
 }
 function homeSun(x,y,z){
@@ -63,7 +63,7 @@ export function roomShade(tile,x,y,z,nx,ny,nz,r,g,b,out,floorLight=null){
   const upper=ny*.5+.5;
   let R,G,B;
   if(tile>=16&&tile<=19){
-    const flux=tile===16?(x>29.2?(z>-12?4.95:1.047):.441):tile===17?2.12:tile===18?1.017:.33;
+    const flux=tile===16?(x>29.2?(z>-12?4.95:.86):.378):tile===17?1.674:tile===18?1.017:.33;
     R=r*flux*grit;G=g*flux*grit;B=b*flux*grit;
   } else if(tile===20) {
     R=r*1.2+.11;G=g*1.2+.06;B=b*1.2+.012;
@@ -77,9 +77,9 @@ export function roomShade(tile,x,y,z,nx,ny,nz,r,g,b,out,floorLight=null){
          .175*(1-smooth(0,4.9,Math.hypot(x-6.29,z+12)))+.2*(1-smooth(0,4.6,Math.hypot(x-22,z+19.56)));
     const ambient=glow*(.42+.75*upper)*(1-.58*smooth(6.6,11.4,y));
     const d=Math.max(0,29.52-x), floor=tile===3&&y<.22&&ny>.9;
-    const warm=1.48+1.79*(1-smooth(.36,2.32,y));
+    const warm=1.48+2.331*(1-smooth(.36,2.32,y));
     const indirect=warm*eastGate(z+.392*d,y+.449*d)*(.18+.82*Math.max(0,nx*.86+ny*.43+nz*.27))*
-                   smooth(14,21,x)*smooth(-15,-12.6,z)*(field?.bounce??1);
+                   smooth(14,21,x)*smooth(-16.2,-13.7,z)*(field?.bounce??1);
     const direct=chapelSun(x,y,z)*(.045+lam)*2.34*(field?.direct??1)+indirect;
     const bench=floor?seatContact(x,z):1;
     const occlusion=floor?(field?.65+.35*bench:bench)*(1-.72*(1-smooth(.31,1,Math.abs(x-25)))*(1-smooth(1.01,2.02,Math.abs(z+12)))):1;
