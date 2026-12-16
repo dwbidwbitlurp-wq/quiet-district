@@ -113,3 +113,31 @@ test('all six optional lookout orders are walkable, including the inlet bridge a
     }
   }
 });
+
+test('the journal can leave narrow pews, kerbs, the pier and parked vehicle gaps',()=>{
+  const ctx=makeWorld(),nav=districtNavigator(ctx);
+  // Passing the 50 cm wall grid is insufficient here: the player can walk
+  // into a sliver that contains no coarse grid vertex, then open the map.
+  const positions=[
+    [16.4,-17.1],[17.95,-15.05],[19.9,-8.05],[19.4,-5.05],
+    [-26.6,-3.45],[-28.05,-3.3],[-21.8,.7],[-15.2,-47.2],
+    [-10.4,-7.15],[5.65,1.95],[-6.20996,-9.625],[-6.208077,-9.403175]
+  ];
+  const goals=ctx.interactables.filter(i=>['home','alley'].includes(i.id));
+  assert.equal(goals.length,2);
+  for(const [x,z] of positions)for(const goal of goals){
+    const from={x,z};
+    assert.ok(isFree(x,z,ctx));
+    const route=nav.search(from,goal);
+    assert.deepEqual(from,{x,z},'planning must not move the player');
+    assert.ok(route?.length>1,'blocked first turn at '+[x,z]);
+    assert.deepEqual(route[0],from);
+    const p={x,z};
+    for(const q of route.slice(1)){
+      moveDisk(p,q.x-p.x,q.z-p.z,ctx);
+      assert.ok(Math.hypot(p.x-q.x,p.z-q.z)<.02,'blocked at '+[p.x,p.z]);
+    }
+    const yaw=Math.atan2(p.x-goal.x,p.z-goal.z);
+    assert.ok(canInspect({...p,yaw},goal,ctx));
+  }
+});
