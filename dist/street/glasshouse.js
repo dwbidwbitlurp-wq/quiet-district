@@ -1,4 +1,4 @@
-import {PI,TAU,rng,tile,tint,mix,uvRect} from './forge.js';
+import {PI,TAU,rng,tile,tint,mix,lerpColor,uvRect} from './forge.js';
 import {sign} from './architecture.js';
 
 const green=0x5d7567,trim=0x7d8b75,iron=0x434d45,bronze=0x76644b;
@@ -52,6 +52,35 @@ function stormWear(b){
           age(.21,.6),age(.14,.46),tile(age.pick([6,7,10,11,15])));
       });
     }
+  }
+}
+function eastApron(b,soilAt){
+  // The door bedding eroded into the garden. Only two fractured stone
+  // toes survive under the old paving; packed earth carries the rest.
+  const sections=[
+    [-1.093,.138,.074,.044],[-.655,.194,.095,.052],
+    [.064,.219,.113,.055],[.672,.182,.087,.051],[1.091,.119,.068,.045]
+  ];
+  function earth(p,dust){
+    const x=x0+p[0],z=z0+p[2];
+    const ground=soilAt?.(x,z)||{c:0xa7a484,shade:1};
+    return {p,uv:[x/3.7,-z/3.7],c:lerpColor(ground.c,0xb4a282,dust),shade:ground.shade};
+  }
+  const profile=sections.map(([z,nose,knee,y])=>[
+    earth([w-.035,y,z],.26),earth([w+knee,-.007,z],.076),earth([w+nose,-.016,z],0)
+  ]);
+  for(let i=1;i<profile.length;i++)for(let j=1;j<3;j++){
+    const a=profile[i-1],d=profile[i],q=[a[j-1],d[j-1],d[j],a[j]];
+    b.face('soil',q.map(v=>v.c),q.map(v=>v.p),q.map(v=>v.uv),q.map(v=>v.shade));
+  }
+  for(const [col,broken] of [
+    [0x938872,[[-.044,.056,-.769],[-.035,.056,-.185],[.043,.040,-.227],[.132,.012,-.482]]],
+    [0x8c816a,[[-.036,.055,.561],[-.042,.057,.978],[.067,.035,.941],[.119,.023,.752]]]
+  ]){
+    const p=broken.map(([x,y,z])=>[w+x,y,z]);
+    b.face('stone',p.map((_,i)=>tint(col,[1.02,.98,.89,.73][i])),p);
+    const a=p[2],d=p[3];
+    b.face('stone',tint(col,.72),[d,a,[a[0],-.021,a[2]],[d[0],-.021,d[2]]]);
   }
 }
 function planter(b,r,x,z,width,depth,stone=false){
@@ -251,7 +280,7 @@ function shedWall(b,r,len,parts,halfDoor,normal,isEnd) {
     }
   }
 }
-export function glasshouse(b) {
+export function glasshouse(b,soilAt) {
   const T=b.T,r=rng(981172);
   const mat=new T.MeshStandardMaterial({map:b.texture('glass'),color:0xc5d6cd,side:T.DoubleSide,
     vertexColors:true,transparent:true,opacity:.46,roughness:.27,metalness:.07,depthWrite:false});
@@ -268,6 +297,7 @@ export function glasshouse(b) {
           if(r()<.31)b.floor('ribbon',0xbeb296,0,.019,0,.866,.82,tile(r.pick([7,11,15])));
         });
       }
+      eastApron(b,soilAt);
       for(const s of [-1,1]) {
         b.at(0,0,s*d,s===1?0:PI,()=>shedWall(b,r,2*w,4,1.204,s,false));
         b.at(s*w,0,0,s*.5*PI,()=>shedWall(b,r,2*d,3,1.151,s,true));

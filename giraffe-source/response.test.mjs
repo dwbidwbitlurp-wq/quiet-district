@@ -184,3 +184,42 @@ test('both mirrored walkers lean over their planted feet, not the airborne pair'
   t.diagnostic(JSON.stringify(actors.map(a=>a.supports)));
   assert(actors.every(a=>a.supports.every(n=>n>12)));
 });
+
+test('the calf eases down after the adult and takes its last step without a second start',()=>{
+  for(const fps of [15,60]){
+    const {a,ctx,events}=meadow();
+    ctx.settings.motion=true;ctx.found.add('giraffe');
+    ctx.camera.position.set(-13,1.64,-66);ctx.camera.lookAt(-7.25,2.77,-72.2);
+    const {adult,calf,update}=a.crossing;update(0,0);
+    const walkers=[adult,calf].map(mesh=>{
+      const p=mesh.geometry.attributes.position,soles=[];
+      for(let k=0;k<silhouette.headStart;k++)if(p.getY(k)<.01)soles.push(k);
+      return {mesh,p,soles,x:mesh.position.x,brake:0,stop:0,lift:0};
+    });
+    let remaining;
+    for(let i=1;i<=10*fps;i++){
+      const time=i/fps;
+      update(1/fps,time);
+      for(const walker of walkers){
+        const {mesh,p,soles}=walker;
+        const speed=(walker.x-mesh.position.x)*fps;
+        walker.x=mesh.position.x;
+        if(time>6){
+          const deceleration=(walker.speed-speed)*fps;
+          assert(speed>=0&&deceleration>=-1e-6&&deceleration<.75);
+          if(deceleration>.01&&!walker.brake)walker.brake=time;
+          if(speed<1e-8&&!walker.stop)walker.stop=time;
+          if(soles.some(k=>mesh.position.y-.67+mesh.scale.y*(p.getY(k)-.003)>.002))walker.lift=time;
+        }
+        walker.speed=speed;
+      }
+      if(walkers[0].stop===time)remaining=calf.position.x+6.83;
+    }
+    const [lead,young]=walkers;
+    assert(young.brake>lead.brake&&young.brake-lead.brake<.3);
+    assert(young.stop-lead.stop>.35&&young.stop-lead.stop<.55);
+    assert(young.lift>lead.stop&&young.lift<young.stop&&remaining>.02&&remaining<.08);
+    assert(Math.abs(young.x+6.83)<1e-6&&Math.abs(lead.x+9.65)<1e-6);
+    assert.deepEqual(events,[]);
+  }
+});

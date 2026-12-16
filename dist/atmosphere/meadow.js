@@ -116,11 +116,20 @@ export function paintMeadow(ctx,leaves,blades,shadeAt=()=>0){
       card(P.moss,x,y+a(.005,.011),z,w*1.65,w*1.09,yaw,light*a(.58,.87),{
         flat:true,tint,level:road?0:lod,bottom:1,top:1,wind:0,flip:rand()<.5});
     }
-    card(sprite,x,y-.007,z,w*size,h*size,yaw,light*a(.89,1.16),{
+    const bladeLight=light*a(.89,1.16);
+    const blade={
       tint:rareFlower?null:tint,wind,nx:a(-.25,.25),ny:1,nz:a(-.25,.25),
       root,bottom:road?.41:bottom,level:lod,flip:rand()<.5,
       leanX:h*(a(-.12,.12)+.095*(soil-.5)),
-      leanZ:h*(a(-.12,.12)-.065*(soil-.5))});
+      leanZ:h*(a(-.12,.12)-.065*(soil-.5))};
+    if(options.lip){
+      // Lower the old loose seed heads into the split plank's wet soil.
+      // The room keeps its open stripe of floor and the same plant budget.
+      const [id,sx,sy,sz,width,height,heading,tipX,tipZ]=options.lip;
+      card(id,sx,sy-.009,sz,width,height,heading,bladeLight*.91,{
+        ...blade,wind:.18,tint:shadeTint,bottom:.44,top:1.04,root:.53,
+        leanX:tipX,leanZ:tipZ,warp:.043,wrap:.41});
+    }else card(sprite,x,y-.007,z,w*size,h*size,yaw,bladeLight,blade);
     if(rand()<extra){
       card(extraLeaf?P.sedge:P.meadow,x+a(-.029,.029),y-.009,z+a(-.034,.034),
         w*a(.8,1.12),h*a(.71,1.1),yaw+Math.PI*.5+a(-.35,.35),light*a(.78,1.08),{
@@ -228,11 +237,23 @@ export function paintMeadow(ctx,leaves,blades,shadeAt=()=>0){
       }
     }
   }
+  // The left wetAtrium lip in interiors.js already exposes earth through
+  // the snapped boarding. Re-use six nearby cards there; the tallest
+  // plants, moss layer, seeds and all other house plantings stay put.
+  const wetLip=new Map([
+    [1,[P.fern,-14.154,.147,-30.531,.58,.34,1.04,.097,.06]],
+    [3,[P.nettles,-14.103,.146,-30.408,.52,.33,-.74,.083,-.03]],
+    [6,[P.sedge,-14.054,.144,-30.307,.46,.25,.58,.091,.028]],
+    [7,[P.fern,-14.163,.146,-30.294,.57,.34,-.81,.12,.02]],
+    [9,[P.ivyMat,-14.233,.146,-30.245,.49,.25,1.34,.073,.064]],
+    [10,[P.fern,-14.310,.145,-30.221,.44,.24,-.56,.087,.054]]
+  ]);
   function patch({x,y,z,width=1,depth=1,height=.29,density=1,light=1,flowers=.08}){
     if(!Number.isFinite(x+z+width+depth)||width<=0||depth<=0)return;
     const count=clamp(Math.round(width*depth*8.75*density),1,600);
     const pot=y>.15&&width<.48&&depth<.48;
     const spread=pot?.32:1;
+    const splitFloor=x===-14.601&&z===-30.149;
     for(let i=0;i<count;i++){
       const u=a(-.49,.49),v=a(-.49,.49);
       const px=x+u*width*spread,pz=z+v*depth*spread;
@@ -243,6 +264,7 @@ export function paintMeadow(ctx,leaves,blades,shadeAt=()=>0){
       if(h<=0)continue;
       tuft(px,py,pz,h,light*a(.78,1.21),{
         weed:.16,flowers,extra:.57,moss:pot?0:.33,road:true,level:i<3?0:i%3,
+        lip:splitFloor?wetLip.get(i):null,
         potSpan:pot?Math.min(width,depth)*1.62:undefined
       });
     }

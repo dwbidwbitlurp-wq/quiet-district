@@ -43,7 +43,7 @@ export function prepareWater(b,motion){
         '#include <color_fragment>\n'+waterLight(deep)
       );
     };
-    mat.customProgramCacheKey=()=>kind+'-projected-rain-v3';
+    mat.customProgramCacheKey=()=>kind+'-projected-rain-v4';
     if(deep&&wind)mat.addEventListener('dispose',()=>{wind.dispose();b.root.disposeWater?.();});
     b.mats.set(kind,mat);
   }
@@ -215,5 +215,15 @@ function waterLight(deep){
   }
   colour+=glint*vec3(.89,.979,1.03);
   diffuseColor.rgb=mix(wetBed,max(vec3(.002),colour),edge);
+  ${deep?'':`
+  // The washed-out aggregate in the first pool stands proud of the
+  // binder. Only raised chips interrupt reflected light near the rim.
+  // Keep the dark joints, open water and damp outer lip untouched.
+  if(quietProbe.z<.5&&shore<.77){
+    float crown=smoothstep(.183,.296,grain);
+    float shallow=smoothstep(.058,.187,shore)*(1.-smoothstep(.36,.77,shore));
+    vec3 gleam=max(vec3(.0),diffuseColor.rgb-wetBed);
+    diffuseColor.rgb-=gleam*(.727*crown*shallow*detail);
+  }`}
   `;
 }

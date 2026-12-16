@@ -195,7 +195,10 @@ function pose(T,mesh,calf,ground,shadow) {
   const moveLegs=legs(rest,calf?-1:1);
   function put(time,t) {
     const a=t*(calf?1.13:1)+(calf?3.48:0);
-    const q=sat((time-delay)/duration)*cycles;
+    // The smaller walker notices the adult slowing down and takes its
+    // last short step a beat later. Ease the clock, not the planted hooves.
+    const lag=calf?.45*smooth((time-7.58)/2.20):0;
+    const q=sat((time-delay-lag)/duration)*cycles;
     const travel=total*walkDistance(q,cycles,EASE);
     const cycle=TAU*q;
     const walk=smooth(min(q,cycles-q)/EASE);

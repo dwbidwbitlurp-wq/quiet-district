@@ -19,7 +19,7 @@ export function buildStreet(ctx) {
   water(b,groundSample);
   vehicles(b);
   quarter(b);
-  glasshouse(b);
+  glasshouse(b,groundSample.soil);
   park(b);
   furniture(b);
   skyline(b);
