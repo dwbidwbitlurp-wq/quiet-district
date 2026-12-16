@@ -2961,6 +2961,92 @@ function sideboard(api,sx,sz){
   shadow(sx,.155,sz+.09,2.162,.963,.797);
 }
 
+function parlorSofa(api){
+  const {face,box,block,shadow,cushion,rand,software}=api;
+  const between=(a,b,t)=>add(a,mul(sub(b,a),t));
+  // Soft upholstery is lofted in the same parlor batch as the frame. The
+  // coarser Canvas profiles preserve the silhouette and actual missing cloth.
+  function skin(rows,col,patch){
+    const n=rows[0].length,last=rows.length-1;
+    for(let i=0;i<=last;i++){
+      const row=rows[i];
+      for(let j=0;j<n;j++){
+        const p=row[j],tangent=sub(row[(j+1)%n],row[(j+n-1)%n]);
+        const along=sub(rows[Math.min(i+1,last)][j],rows[Math.max(i-1,0)][j]);
+        const normal=unit(cross(tangent,along));
+        p.normal=i===0||i===last?unit(add(normal,mul(unit(along),i===0?-.64:.64))):normal;
+        p.wrapped=1;
+      }
+    }
+    for(let i=0;i<last;i++)for(let j=0;j<n;j++){
+      const k=(j+1)%n,[a,b,c,d]=[rows[i][j],rows[i][k],rows[i+1][k],rows[i+1][j]];
+      if(!patch?.(i,j,a,b,c,d))face(a,b,c,d,col,FABRIC,1);
+    }
+    for(let j=1;j<n-1;j++){
+      face(rows[0][0],rows[0][j+1],rows[0][j],null,col,FABRIC,.87);
+      face(rows[last][0],rows[last][j],rows[last][j+1],null,col,FABRIC,.92);
+    }
+  }
+  const center=-23.654,skirt=0x6f5842;
+  const frame=[[.506,-.087],[.52,.083],[.419,.166],[-.373,.167],
+               [-.471,.106],[-.476,-.077],[-.347,-.169],[.374,-.174]];
+  const stations=software?[[-1.668,.91,.022],[.16,1,-.027],[.86,1,-.009],[1.665,.916,.018]]:
+    [[-1.668,.91,.022],[-1.291,1,.005],[-.624,1,-.018],[.16,1,-.027],
+     [.86,1,-.009],[1.319,1,.007],[1.665,.916,.018]];
+  skin(stations.map(([z,s,sag])=>frame.map(([x,y])=>[-17.901+x*s,.473+y+sag,center+z])),skirt,
+    (i,j,a,b,c,d)=>{
+      if(j===6)return true; // bottom edge never faces a playable camera
+      if(stations[i][0]!==.16||j!==0)return false;
+      // The hole is cut into the cloth itself. Recessed canvas backing and
+      // three tiny loose fibres are depth-tested, not drawn as a brown decal.
+      const on=(u,v)=>between(between(a,d,u),between(b,c,u),v);
+      const ends=software?[a,b,c,d]:[a,b,on(.5,1),c,d,on(.5,0)];
+      const shape=software?[[.215,.32],[.349,.79],[.801,.61],[.626,.20]]:
+        [[.215,.32],[.349,.79],[.528,.645],[.801,.71],[.759,.305],[.626,.20]];
+      const cut=shape.map(p=>on(...p));
+      const backing=cut.map(p=>add(p,[-.052,0,0]));
+      for(let n=0;n<cut.length;n++){
+        const k=(n+1)%cut.length;
+        face(ends[n],ends[k],cut[k],cut[n],skirt,FABRIC,.94);
+        face(cut[n],cut[k],backing[k],backing[n],0x72583b,FABRIC,.75);
+        if(n>0&&n<cut.length-1)face(backing[0],backing[n],backing[k],null,0x443626,FABRIC,.92);
+      }
+      if(!software)for(const [n,h] of [[0,.013],[3,.01],[5,.011]]){
+        const p=cut[n],q=between(p,cut[(n+1)%cut.length],.035);
+        face(p,q,add(between(p,q,.5),[.007,-h,.013]),null,0x9b8060,FABRIC,.78);
+      }
+      return true;
+    });
+  const spine=[[.139,.622],[.162,.893],[.099,1.271],[-.014,1.369],
+               [-.136,1.349],[-.208,1.270],[-.202,.852],[-.152,.627]];
+  const contour=software?spine.filter((_,i)=>i!==1&&i!==6):spine;
+  const back=software?[[-1.668,-.096],[.08,.025],[1.655,-.073]]:
+    [[-1.668,-.096],[-1.462,-.039],[-.709,.006],[.08,.025],[.903,-.021],[1.502,-.029],[1.655,-.073]];
+  skin(back.map(([z,sag])=>contour.map(([x,y])=>[-18.24+x+.033*(z/1.668)**2,y+sag*(y-.618)/.751,center+z])),0x66553e);
+
+  for(let i=0;i<3;i++){
+    const v=-24.721+i*1.08;
+    cushion(-17.806,[.784,.755,.777][i],v,.833,.288,1.071,0x897358,0,rand(-.064,.06),rand(-.105,.016));
+    cushion(-18.057,[1.102,1.076,1.115][i],v,.641,.323,1.059,0x726449,rand(-.033,.036),rand(-.047,.031),-1.397);
+  }
+  cushion(-17.656,1.052,-23.897,.485,.317,.581,0xaa7941,.62,.264,.296);
+  for(const s of [-1,1]){
+    const sections=software?[[-18.385,.766,.302,.141],[-17.907,.789,.372,.184],[-17.308,.731,.281,.125]]:
+      [[-18.385,.766,.302,.141],[-18.268,.816,.341,.174],[-17.972,.806,.366,.184],
+       [-17.721,.784,.365,.182],[-17.465,.759,.336,.177],[-17.341,.738,.315,.151],[-17.308,.731,.281,.125]];
+    const sides=software?6:14;
+    skin(sections.map(([x,y,h,w])=>Array.from({length:sides},(_,j)=>{
+      const a=TAU*(j+.5)/sides,c=Math.cos(a),r=Math.sin(a);
+      const z=center+s*(1.532+.028*(x+18.4));
+      return [x,y+c*h+.026*s*(x+17.9),z+r*w*(.83+.17*Math.max(c,0))];
+    })),s===1?0x78614a:0x735c44);
+    for(const a of [-18.229,-17.461])box(a,.264,-23.657+s*1.571,.135,.232,.134,TRIM);
+  }
+  // Keep the original contact and collision envelope at the adjoining aisle.
+  block(-18.55,-17.196,-25.424,-21.863,false);
+  shadow(-17.866,.148,-23.691,1.114,2.351,.763);
+}
+
 function abandonedContents(api){
   const {layer,box,rod,beam,face,block,shadow,halo,shaft,rand,pick,book,candle,fragments,cloth,strand,prism}=api;
   layer('House · parlor furniture and fan',1);
@@ -3020,22 +3106,7 @@ function abandonedContents(api){
   // is a real recess, not an inaccessible island that can trap a restored save.
   block(-16.94,-14.692,-27.984,-23.49,false);
   shadow(-15.81,.15,-25.819,1.532,2.964,.94);
-  // A slumped sofa with lost upholstery and one surviving tasseled cushion.
-  box(-17.884,.476,-23.652,1.08,.379,3.33,0x5c4331,FABRIC);
-  box(-18.232,.941,-23.66,.333,.933,3.37,0x62503b,FABRIC,0,0,.123);
-  for(let i=0;i<3;i++){
-    const v=-24.721+i*1.08;
-    api.cushion(-17.806,.775,v,.833,.288,1.071,0x897358,0,rand(-.064,.06),rand(-.105,.016));
-    api.cushion(-18.057,1.065,v,.641,.323,1.059,0x726449,rand(-.033,.036),rand(-.047,.031),-1.397);
-  }
-  api.cushion(-17.656,1.052,-23.897,.485,.317,.581,0xaa7941,.62,.264,.296);
-  for(const s of [-1,1]){
-    box(-17.834,.75,-23.654+s*1.609,1.106,.694,.237,0x67533d,FABRIC);
-    api.cushion(-17.82,1.084,-23.661+s*1.605,1.077,.161,.277,0x836a4d);
-    for(const a of [-18.229,-17.461])box(a,.264,-23.657+s*1.571,.135,.232,.134,TRIM);
-  }
-  block(-18.55,-17.196,-25.424,-21.863,false);
-  shadow(-17.866,.148,-23.691,1.114,2.351,.763);
+  parlorSofa(api);
   const sx=-8.427,sz=-28.375;
   sideboard(api,sx,sz);
   for(const k of [-1,1]){

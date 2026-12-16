@@ -430,7 +430,7 @@ function makeShore(b,deep){
   b.mats.set(type,mat);
 }
 export function water(b,{soil,road}) {
-  prepareWater(b,surfaceMotion(b));
+  const edges=prepareWater(b,surfaceMotion(b));
   makeShore(b,true);makeShore(b,false);
   coatRoad(b);
   const r=rng(1687);
@@ -445,6 +445,8 @@ export function water(b,{soil,road}) {
         angles.sort((a,c)=>c-a);
       }
       const n=angles.length;
+      const rim=edges?new Float32Array(2*n):null;
+      if(rim)edges[index]=rim;
       const probe=[p.x,p.z,index],uv=[probe,probe,probe,probe];
       const ring=(i,amount,yy=y)=>{
         const t=angles[i%n],k=radiusAt(t,p.seed,p.pond)*amount;
@@ -454,6 +456,7 @@ export function water(b,{soil,road}) {
       for(let i=0;i<n;i++){
         const inner=p.pond?.873:.823,mid=p.pond?.946:.929;
         const a=ring(i,inner),c=ring(i+1,inner),d=ring(i,1),e=ring(i+1,1);
+        if(rim){rim[2*i]=d[0];rim[2*i+1]=d[2];}
         const f=ring(i,mid),g=ring(i+1,mid);
         const middle=k=>tint(0xc0c0c0,1+.081*Math.sin(k*TAU*13/n)+.051*Math.cos(k*TAU*31/n));
         const border=k=>1+(p.pond?.043:.125)*(.91+.617*Math.sin(k*TAU*11/n)+.21*Math.sin(k*TAU*27/n));

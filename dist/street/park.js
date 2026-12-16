@@ -190,6 +190,57 @@ function jetty(b,r){
     b.decal(1,0,.019,.013,w*1.45,d*1.25);
   });
 }
+// A fallen gardener's marker, off the old jetty trail. Time has left just
+// enough of its enamel and leaf stamp to reward looking down on the way by.
+// This little shore dressing belongs to the existing jetty batches; it is
+// deliberately not a fourth clue, a barrier, or a new walking surface.
+function gardenerMarker(b){
+  const x=-17.45,z=-41.37;
+  b.at(x,b.ctx.groundHeight(x,z),z,.233,()=>{
+    const p=(u,v,o=0)=>[u,.028+.053*u-.074*v+o,v];
+    const board=[[-.293,.084],[-.215,.145],[.239,.133],[.303,.079],
+      [.261,-.117],[-.218,-.122],[-.283,-.072]];
+    const coat=[[-.225,.074],[-.179,.111],[.197,.102],[.238,.066],
+      [.202,-.081],[-.18,-.087],[-.223,-.053]];
+    const patch=(m,c,points,o)=>{
+      const area=points.reduce((sum,[u,v],k)=>{
+        const [h,j]=points[(k+1)%points.length];return sum+u*j-v*h;
+      },0);
+      b.face(m,c,(area>0?points.slice().reverse():points).map(a=>p(...a,o)));
+    };
+    b.finishAs({timber:['timber',.454,.766]},()=>{
+      b.face('timber',[0x776a51,0x897456,0x927c5b,0x7e6a51,0x635844,0x594a39,0x756348],board.map(a=>p(...a)));
+      for(let i=0;i<board.length;i++){
+        const a=board[i],d=board[(i+1)%board.length];
+        b.face('timber',[0x433f31,0x454133,i===2?0x6a6048:0x61553c,0x66573f],
+          [[a[0],-.02,a[1]],[d[0],-.02,d[1]],p(...d),p(...a)]);
+      }
+    });
+    patch('metal',0x584d43,coat,.0039);
+    const enamel=coat.map(([u,v])=>p(.936*u+.002,.873*v,.005));
+    b.face('flat',[0x54757a,0x4a6661,0x456367,0x476367,0x425957,0x53817e,0x527471],enamel);
+    patch('flat',0x646e5e,[[-.156,.069],[-.12,.049],[-.05,.052],[-.039,.074],[-.084,.082]],.0054);
+    patch('flat',0x566965,[[.068,-.052],[.116,-.053],[.13,-.032],[.161,-.047],[.152,-.063]],.0054);
+    patch('flat',0x718078,[[-.191,.08],[.164,.087],[.206,.059],[.159,.075]],.0057);
+    patch('flat',0x958477,[[-.206,-.039],[-.185,-.065],[-.115,-.069],[-.164,-.055]],.0057);
+    patch('flat',0x6a6454,[[.13,-.062],[.194,-.06],[.199,-.035],[.182,-.049]],.0057);
+    // Hand-painted sprig: one stem and three leaves. The matte hand mark
+    // is still readable at standing height, not a bright pickup outline.
+    patch('flat',0xa8b69e,[[-.037,.066],[-.039,.044],[-.011,-.065],[.001,-.059],[-.021,.056]],.0058);
+    for(const points of [
+      [[-.029,.022],[-.074,-.005],[-.087,-.037],[-.044,-.029],[-.023,-.01]],
+      [[-.019,.034],[.018,.006],[.058,-.003],[.043,.036],[.006,.052]],
+      [[-.014,-.008],[-.002,-.053],[.035,-.069],[.026,-.036],[.005,-.014]]
+    ])patch('flat',0xb6c1a8,points,.0059);
+    for(const [u,v] of [[-.153,.022],[.145,.017]]){
+      patch('flat',0x484b44,[[u-.013,v],[u,v-.011],[u+.013,v],[u,v+.011]],.006);
+      patch('metal',0x909188,[[u-.006,v],[u,v-.005],[u+.005,v],[u,v+.004]],.0065);
+    }
+    for(const [u,v,a,d] of [[.244,.098,.275,.073],[-.257,.064,-.238,.015],[.213,-.102,.261,-.094]]){
+      patch('flat',0x56493a,[[u,v],[a,d],[a-.006,d+.004]],.0008);
+    }
+  });
+}
 function waterFlower(b,x,y,z,yaw,r){
   const scale=r(.746,1.123),lift=r(.94,1.384),rose=r()<.372;
   b.at(x,y,z,yaw,()=>{
@@ -325,6 +376,6 @@ export function park(b){
   const r=rng(639204);
   shore(b);
   b.section('horizon',()=>ridge(b));
-  b.section('jetty',()=>{jetty(b,r);footbridge(b)},true);
+  b.section('jetty',()=>{jetty(b,r);footbridge(b);gardenerMarker(b)},true);
   b.section('waterlilies',()=>{lilies(b,r);bank(b,r)},false,41);
 }

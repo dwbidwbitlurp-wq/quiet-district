@@ -4,8 +4,10 @@ import {windTexture,INLET,PIER} from './water-field.js';
 export function prepareWater(b,motion){
   const mirror=makeReflection(b);
   const wind=b.ctx.software?null:windTexture(b.T);
-  const lamp={value:0};
-  b.ctx.updates.push(()=>{lamp.value=b.ctx.flashlight?.visible?1:0;});
+  // prepareView aligns the shoulder after world updates. Read the same
+  // surface-to-eye axis as the room shaders, even for a frozen shutter.
+  const lamp={get value(){return b.ctx.flashlight?.visible?1:0;}};
+  const axis={value:b.ctx.flashlight?.axis||new b.T.Vector3(0,0,1)};
   for(const kind of ['puddle','pond']){
     const T=b.T,deep=kind==='pond';
     const mat=new T.MeshBasicMaterial({color:deep?0x6f7a58:0xb8b8b5,vertexColors:true});
@@ -23,7 +25,7 @@ export function prepareWater(b,motion){
         streetHorizon:{value:horizon},streetBank:{value:mat.userData.softwareBank},
         streetBlocks:{value:mat.userData.softwareBlockReflection},streetWind:{value:wind},
         streetMirror:mirror.map,streetProjection:mirror.matrix,streetReflect:mirror.amount,
-        streetLamp:lamp
+        streetLamp:lamp,streetAxis:axis
       });
       shader.vertexShader='attribute float probeIndex; varying vec3 quietWorld, quietProbe;\n'+shader.vertexShader.replace(
         '#include <begin_vertex>',
@@ -34,15 +36,17 @@ export function prepareWater(b,motion){
         '#include <color_fragment>\n'+waterLight(deep)
       );
     };
-    mat.customProgramCacheKey=()=>kind+'-projected-rain-v1';
+    mat.customProgramCacheKey=()=>kind+'-projected-rain-v2';
     if(deep&&wind)mat.addEventListener('dispose',()=>{wind.dispose();b.root.disposeWater?.();});
     b.mats.set(kind,mat);
   }
+  return mirror.edges;
 }
 
 const waterHeader=`
 varying vec3 quietWorld,quietProbe;
 uniform float streetTime,streetActive,streetReflect,streetLamp;
+uniform vec3 streetAxis;
 uniform vec4 streetWave[5];
 uniform mat4 streetProjection;
 uniform sampler2D streetHorizon,streetBank,streetBlocks,streetMirror,streetWind;
@@ -178,7 +182,7 @@ function waterLight(deep){
   float sheen=smoothstep(.988,1.,sun)*smoothstep(.46,.79,env.g);
   colour+=vec3(.142,.116,.084)*sheen;
   if(streetLamp>.5){
-    float torch=smoothstep(.875,.993,-(viewMatrix*vec4(eyeRay,0.)).z);
+    float torch=smoothstep(.875,.993,-dot((viewMatrix*vec4(eyeRay,0.)).xyz,streetAxis));
     vec3 toEye=quietWorld-cameraPosition;
     colour+=vec3(.082,.071,.047)*torch*(1.-.63*grazing)/(1.+.086*dot(toEye,toEye));
   }

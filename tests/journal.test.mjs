@@ -57,11 +57,11 @@ test('postcard, origami and backpack remain the only three counts after extra wa
   assert.equal(s.locations.length,4);
   assert.equal(s.focus.id,'giraffe');
   ctx.found.add('giraffe');
-  for(const name of ['bridge','dock','greenhouse']){
+  for(const name of ['bridge','dock','greenhouse','nursery']){
     s=journalState(ctx,name);
     assert.equal(s.items.length,4);
-    assert.equal(s.locations.length,7);
-    assert.equal(s.walks.length,3);
+    assert.equal(s.locations.length,8);
+    assert.equal(s.walks.length,4);
     assert.equal(s.focus.id,name);
     assert.equal(s.focus.walkTo,true);
     assert.equal(s.focus.radius,1.10);

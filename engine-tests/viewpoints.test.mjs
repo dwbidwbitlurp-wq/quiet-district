@@ -15,7 +15,7 @@ const base={version:1,position:start};
 test('a scenic route cannot leak into a new walk or change the three-item goal',()=>{
   const ctx=makeWorld(),guide=createGuide(ctx);
   assert.equal(openViewpoints(ctx).length,0);
-  assert.equal(VIEWPOINTS.length,3);
+  assert.equal(VIEWPOINTS.length,4);
   assert.equal(guide.set({id:'outside',x:start.x,z:start.z,walkTo:true}),false);
   for(const entry of VIEWPOINTS){
     assert.equal(guide.set(entry),false);
@@ -57,13 +57,13 @@ test('each scenic point puts the player on usable ground, and none require camer
   assert.equal(messages.length,VIEWPOINTS.length);
 });
 
-test('automatic directions really walk to the bridge, pier and greenhouse in either direction',t=>{
+test('automatic directions really walk to all four optional sites in either direction',t=>{
   for(const rate of [15,30,60]){
     const c=makeWorld({quality:'medium',software:true});
     const g=createGuide(c),p=c.player,dt=1/rate;
     c.found=new Set(visited);p.place(start);
     let meters=0;
-    for(const index of [0,1,2,0,2,1,0]){
+    for(const index of [0,1,3,2,0,2,3,1,0]){
       const target=VIEWPOINTS[index];
       assert.ok(g.set(target));
       let step=0,n=0,previous;

@@ -1,24 +1,38 @@
+import {trackStreet,printMap} from './tracks.js';
+
 // A granular, broken film, distinct from the still, contiguous pools.
 // Reuse the road aggregate and the filtered city panorama. In particular,
 // do not bind the live reflection to road surfaces seen in that reflection.
 export function coatRoad(b){
+  const tracks=trackStreet(b);
   if(b.ctx.software)return;
+  const sole=printMap(b.T);
   const panorama=b.texture('street-reflection');
   for(const name of ['asphalt','slick']){
     const mat=b.material(name),finish=mat.onBeforeCompile;
+    const acceptsPrints=name==='asphalt';
+    if(acceptsPrints)mat.addEventListener('dispose',()=>sole.dispose());
     mat.onBeforeCompile=shader=>{
+      if(acceptsPrints){
+        Object.assign(shader.uniforms,{
+          soleCount:{get value(){return b.ctx.settings?.motion===false?0:tracks.amount.value;}},
+          soleMarks:{value:tracks.prints},
+          soleBounds:{value:tracks.bounds},solePattern:{value:sole}
+        });
+        shader.fragmentShader=soleHeader+shader.fragmentShader;
+      }
       shader.uniforms.rainCity={value:panorama};
       shader.vertexShader='varying vec3 rainPosition;\n'+shader.vertexShader.replace(
         '#include <begin_vertex>',
         '#include <begin_vertex>\nrainPosition=(modelMatrix*vec4(position,1.)).xyz;'
       );
       shader.fragmentShader='varying vec3 rainPosition; uniform sampler2D rainCity;\n'+shader.fragmentShader
-        .replace('#include <roughnessmap_fragment>',binder)
+        .replace('#include <roughnessmap_fragment>',acceptsPrints?binder+outsole:binder)
         .replace('#include <opaque_fragment>',reflection);
       // The bank's final blend to submerged aggregate must be last.
       finish.call(mat,shader);
     };
-    mat.customProgramCacheKey=()=>'district-film-'+name+'-v1';
+    mat.customProgramCacheKey=()=>'district-film-'+name+'-v2';
   }
 }
 
@@ -56,4 +70,35 @@ const reflection=`
     outgoingLight=mix(outgoingLight,cloud*vec3(.82,.867,.921),coverage);
   }
   #include <opaque_fragment>
+`;
+
+const soleHeader=`
+uniform int soleCount;
+uniform vec4 soleMarks[6],soleBounds;
+uniform sampler2D solePattern;
+`;
+
+const outsole=`
+  if(soleCount>0){
+    float span=length(fwidth(groundXZ));
+    vec2 inside=min(groundXZ-soleBounds.xy,soleBounds.zw-groundXZ);
+    if(min(inside.x,inside.y)>.0){
+      float damp=0.;
+      for(int i=0;i<6;i++){
+        if(i>=soleCount)break;
+        vec4 mark=soleMarks[i];
+        vec2 delta=groundXZ-mark.xy;
+        if(dot(delta,delta)>.033)continue;
+        float c=cos(mark.z),s=sin(mark.z);
+        vec2 local=vec2(dot(delta,vec2(c,-s))*sign(mark.w),-dot(delta,vec2(s,c)));
+        vec2 address=local*vec2(6.25,3.125)+.5;
+        if(any(greaterThan(abs(address-.5),vec2(.5))))continue;
+        float lod=clamp(log2(max(1.,span*283.)),0.,4.);
+        damp=max(damp,abs(mark.w)*textureLod(solePattern,address,lod).r);
+      }
+      damp*=1.-smoothstep(7.33,10.,length(rainPosition-cameraPosition));
+      diffuseColor.rgb*=1.-damp*vec3(.685,.636,.579);
+      roughnessFactor=mix(roughnessFactor,.24,.68*damp);
+    }
+  }
 `;

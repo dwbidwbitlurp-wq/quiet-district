@@ -3,6 +3,7 @@ import {INLET,PIER,readWind} from '../street/water-field.js';
 import {PUDDLES} from '../street/layout.js';
 import {shadeAt} from './sun.js';
 import {TILE} from './surface.js';
+import {shadePrints} from './tracks.js';
 import {floorGain} from './floor.js';
 import {illuminateAir} from './beams.js';
 import {localAir,roomAt,smooth} from '../atmosphere/math.js';
@@ -510,6 +511,7 @@ export function finishLight(f,ctx,exposure) {
       if(fixed)plate.colors[k]=pixels[k];
     }
   }
+  if(ctx.settings?.motion!==false&&ctx.street?.tracks?.amount.value)shadePrints(f,ctx.street.tracks);
   if(quality>0&&room)bloom(f,room===2,Math.max(regions.hall*(.19+.81*ease((z0+34)*.2)),Math.min(1,inChapel*3.1))*scale);
 }
 

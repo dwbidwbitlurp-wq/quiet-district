@@ -267,7 +267,8 @@ export function createLens(ctx) {
   const {THREE:T,renderer,camera,scene}=ctx;
   let supported = !ctx.software && renderer.isWebGLRenderer &&
     !!renderer.extensions?.has('EXT_color_buffer_float');
-  let active=false, profile=null;
+  let active=false, profile=null, triangle;
+  const pipelines=new Map();
   function direct(){
     if(ctx.software||!camera?.position||!Number.isFinite(renderer.toneMappingExposure)){
       renderer.render(scene,camera);return;
@@ -278,19 +279,24 @@ export function createLens(ctx) {
     try {renderer.render(scene,camera);}
     finally {renderer.toneMappingExposure=exposure;}
   }
-  function setup(compact) {
-    const tri=new T.BufferGeometry();
-    tri.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
+  // A preset change does not change a compiled optical program. Keep the
+  // two tiny pass configurations warm, but never keep their image/depth
+  // buffers when another preset (or direct view) takes over.
+  function pipeline(compact) {
+    if(pipelines.has(compact))return pipelines.get(compact);
+    if(!triangle){
+      triangle=new T.BufferGeometry();
+      triangle.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
+    }
     const camera2D=new T.OrthographicCamera(-1,1,1,-1,0,2);
     const screen=new T.Scene();
     const material=(fragmentShader,uniforms,toneMapped=false)=>new T.ShaderMaterial({
       vertexShader:SCREEN_VERTEX, fragmentShader, uniforms, depthTest:false,depthWrite:false,toneMapped
     });
-    const pass=new T.Mesh(tri,material(BRIGHT_FRAGMENT,{
+    const bright=compact?null:material(BRIGHT_FRAGMENT,{
       image:{value:null},pixel:{value:new T.Vector2()},kneeRange:{value:new T.Vector2()}
-    }));
-    const bright=pass.material;
-    const blur=material(BLUR_FRAGMENT,{image:{value:null},axis:{value:new T.Vector2()}});
+    });
+    const blur=compact?null:material(BLUR_FRAGMENT,{image:{value:null},axis:{value:new T.Vector2()}});
     const result=material(LENS_FRAGMENT,{
       image:{value:null},glow:{value:null},depthImage:{value:null},
       pixel:{value:new T.Vector2()},nearFar:{value:new T.Vector2()},
@@ -301,7 +307,14 @@ export function createLens(ctx) {
     result.blendSrc=T.SrcAlphaFactor;result.blendDst=T.OneMinusSrcAlphaFactor;
     result.blendSrcAlpha=T.OneFactor;result.blendDstAlpha=T.OneMinusSrcAlphaFactor;
     if(compact)result.defines={LIGHTWEIGHT:1};
+    const pass=new T.Mesh(triangle,bright||result);
     pass.frustumCulled=false;screen.add(pass);
+    const passes={camera2D,screen,pass,bright,blur,result};
+    pipelines.set(compact,passes);
+    return passes;
+  }
+  function setup(compact) {
+    const {camera2D,screen,pass,bright,blur,result}=pipeline(compact);
     const hdrOpts={
       type:T.HalfFloatType,format:T.RGBAFormat,magFilter:T.LinearFilter,minFilter:T.LinearFilter,
       colorSpace:T.LinearSRGBColorSpace,depthBuffer:false,stencilBuffer:false,
@@ -429,26 +442,35 @@ export function createLens(ctx) {
         e[8]=cx;e[9]=cy;inv.copy(original);
       }
     }
-    function dispose(){
+    function release(){
       source.dispose();light?.dispose();scratch?.dispose();
-      tri.dispose();bright.dispose();blur.dispose();result.dispose();
+      result.uniforms.image.value=result.uniforms.glow.value=result.uniforms.depthImage.value=null;
+      if(!compact)bright.uniforms.image.value=blur.uniforms.image.value=null;
     }
-    return {run,expose,dispose,compact,get samples(){return source.samples;}};
+    return {run,expose,release,compact,get samples(){return source.samples;}};
   }
-  function dispose() {
-    if(profile) profile.dispose();
+  function releaseProfile() {
+    profile?.release();
     profile=null;
     active=false;
   }
+  function dispose() {
+    releaseProfile();
+    for(const {bright,blur,result} of pipelines.values()){
+      bright?.dispose();blur?.dispose();result.dispose();
+    }
+    pipelines.clear();
+    triangle?.dispose();triangle=null;
+  }
   function render(still=false) {
     if(!supported || ctx.quality==='low' || ctx.settings.lens===false) {
-      if(profile)dispose();
+      if(profile)releaseProfile();
       direct();
       return;
     }
     try{
       const compact=ctx.quality==='medium';
-      if(profile&&profile.compact!==compact)dispose();
+      if(profile&&profile.compact!==compact)releaseProfile();
       profile??=setup(compact);
       // Four samples are only for an explicitly requested high-quality
       // JPG. Keep previews, low-power and struggling devices single-pass.

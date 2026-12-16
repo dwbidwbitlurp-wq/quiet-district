@@ -63,6 +63,19 @@ test('both clues can be inspected on their support, never through the partition'
   }
 });
 
+test('the parlor sofa has recessed backing behind the cut cloth in both renderers',()=>{
+  for(const {ctx,rooms} of [high,basic]){
+    const parlor=rooms.find(room=>room.userData.area==='home');
+    const meshes=parlor.children.filter(mesh=>mesh.name.startsWith('House · parlor furniture and fan'));
+    const frontAt=z=>new THREE.Raycaster(new THREE.Vector3(-16.8,.446,z),
+      new THREE.Vector3(-1,0,0),0,.8).intersectObjects(meshes,false)[0]?.point.x;
+    const cut=frontAt(-23.124),cloth=frontAt(-23.46);
+    assert.ok(cloth-cut>.045&&cloth-cut<.061,'recessed backing must remain visible through the physical opening');
+    assert.ok(ctx.colliders.some(o=>o.minX===-18.55&&o.maxX===-17.196&&
+      o.minZ===-25.424&&o.maxZ===-21.863&&o.sight===false));
+  }
+});
+
 // All architectural meshes are in world metres. Clip each triangle edge to
 // the torso and full crouch-to-run head envelope and test every 9 cm. A point on a solid
 // face must stay out of the near frustum. Its farthest corner is 15.3 cm

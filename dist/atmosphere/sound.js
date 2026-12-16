@@ -14,6 +14,12 @@ export function shoreSound(x,z){
   }
   return {x:sx/sum,z:sz/sum,level:1-smooth(1.05,12.5,distance)};
 }
+/** Stone and plaster muffle the top of the outdoor bed as the player
+ * crosses an opening. The wet/indoor footstep buses remain independent. */
+export function outdoorCutoff({chapel=0,hall=0,alley=0}={}){
+  const seal=clamp(Math.max(chapel,hall)*.88+alley*.18);
+  return 12400*Math.pow(.106,seal);
+}
 
 // Project a world-space sound onto the camera's right axis. The near-field
 // spread keeps the image centred when a player walks right through a source.
@@ -47,7 +53,7 @@ export function footing(world,x,z,trail) {
 // The graph is gesture-created and scheduling follows the game loop, not a
 // separate timer: muting/pausing the game doesn't leave a hidden audio loop.
 export function makeSound(world) {
-  let ac, master, ambient, foley, outside, room, rustle, breeze, river, lapping;
+  let ac, master, ambient, foley, outside, room, rustle, breeze, river, lapping, outdoorFilter, cutoff;
   let waterPan,songPan,roost,songEnd=0;
   let echoes=[];
   let perches=[];
@@ -143,7 +149,9 @@ export function makeSound(world) {
     end.connect(ac.destination);
     master=gain(end,0); ambient=gain(master,0);
     foley=gain(master,0);
-    outside=gain(ambient,.95); room=gain(ambient,0);
+    outdoorFilter=toneFilter(ambient,'lowpass',12400,.51);
+    cutoff=12400;
+    outside=gain(outdoorFilter,.95); room=gain(ambient,0);
     noise=makeNoise(3.43);
     softNoise=makeNoise(4.79,.94);
     breeze=bed(softNoise,outside,218,.75,.68,.038,-.33);
@@ -166,7 +174,7 @@ export function makeSound(world) {
     const old=ac;
     ac=null; started=false;
     previewPending=false;previewUntil=0;
-    master=ambient=foley=outside=room=rustle=breeze=river=lapping=null;
+    master=ambient=foley=outside=room=rustle=breeze=river=lapping=outdoorFilter=null;
     echoes=[];
     noise=softNoise=trail=null;
     waterPan=songPan=roost=null;songEnd=0;perches=[];
@@ -292,6 +300,7 @@ export function makeSound(world) {
       const strength=fast?1.06+.075*Math.sin(step*2.39):.8+.05*Math.sin(step*2.39);
       world.street.ripple(wet?px:x,wet?pz:z,strength);
     }
+    world.street?.printStep?.(x,z,p?.yaw??0,side,surface);
     return {surface,panX:side*.112};
   }
   function footstep(at,fast,{surface,panX}) {
@@ -401,6 +410,11 @@ export function makeSound(world) {
     const a=local||localAir(x,z);
     const indoors=Math.max(a.chapel,a.hall);
     const shore=z< -29?shoreSound(x,z):null,nearWater=shore?.level??0;
+    const filter=outdoorCutoff(a);
+    if(Math.abs(filter-cutoff)>25){
+      outdoorFilter.frequency.setTargetAtTime(filter,now,.18);
+      cutoff=filter;
+    }
     mixGain(outside,1-.80*indoors-.15*a.alley,.19);
     mixGain(room,indoors,.23);
     mixGain(river,nearWater*.035,.25);

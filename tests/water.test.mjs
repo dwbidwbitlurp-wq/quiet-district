@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from '../dist/vendor/three.module.js';
 import {reflectionBounds,reflectedCamera,makeReflection} from '../dist/street/reflection.js';
 import {windField,windTexture,readWind,AUX_PROBES} from '../dist/street/water-field.js';
+import {prepareWater} from '../dist/street/water-shader.js';
 import {PUDDLES} from '../dist/street/layout.js';
 
 function eye(){
@@ -188,4 +189,25 @@ test('a failed target, visibility pass or render leaves the live eye and sun cac
     root.disposeWater();
   }
   assert.equal(warn.mock.callCount(),3);
+});
+
+test('both water shaders follow the live camera-space shoulder axis without a world tick',()=>{
+  const flashlight={visible:false,axis:new T.Vector3(0,0,1)};
+  const ctx={software:true,flashlight,updates:[]},mats=new Map(),sample=new T.Texture();
+  prepareWater({T,ctx,mats,root:{},texture:()=>sample},{waves:[],time:{value:0},active:{value:0}});
+  for(const name of ['puddle','pond']){
+    const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+    const material=mats.get(name);
+    material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.streetLamp.value,0);
+    flashlight.visible=true;
+    flashlight.axis.set(.032,-.025,1).normalize();
+    assert.equal(shader.uniforms.streetLamp.value,1);
+    assert.strictEqual(shader.uniforms.streetAxis.value,flashlight.axis);
+    assert.match(shader.fragmentShader,/-dot\(.*eyeRay.*streetAxis\)/);
+    flashlight.axis.set(0,0,1);flashlight.visible=false;
+    assert.equal(shader.uniforms.streetLamp.value,0);
+    material.dispose();
+  }
+  sample.dispose();
 });

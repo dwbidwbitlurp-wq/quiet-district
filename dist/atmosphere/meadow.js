@@ -316,18 +316,25 @@ export function paintMeadow(ctx,leaves,blades,shadeAt=()=>0){
     rand=random(0xd5216ef6);
     for(let i=0;i<54;i++){
       const t=rand()*TAU,d=Math.sqrt(rand());
-      const x=7.34+Math.cos(t)*d*1.02,z=-40.14+Math.sin(t)*d*.54;
       const edge=1-smooth(.76,1.08,d);
-      const flower=i%17===2;
+      const flower=i%17===2,rim=!flower&&i%4===2;
+      // Light reaches a narrow strip on the left of the old trail. Move
+      // some of the original sun patch here, rather than adding a layer.
+      const x=rim?6.01+Math.cos(t)*d*.25:7.34+Math.cos(t)*d*1.02;
+      const z=rim?-39.73+Math.sin(t)*d*.38:-40.14+Math.sin(t)*d*.54;
       // A low mound under the broken branch, rather than a wall of
       // identical spikes. The left tips still catch the late light.
-      const h=(.65+.78*edge)*a(.88,1.08)*(flower?.73:1);
-      const w=a(.65,1.09)*(flower?.47:1),yaw=a(-1.05,1.09);
-      const light=a(.49,.77)*(1-.66*smooth(7.01,7.78,x))*(.25+1.21*smooth(-39.81,-40.41,z));
-      card(flower?P.daisies:P.meadow,x,-.01,z,w,h,yaw,light,{
+      const canopyHeight=(rim?1.12+.80*edge:.65+.78*edge)*a(.88,1.08)*(flower?.73:1);
+      const h=rim?Math.min(x>6.18?1.68:1.88,canopyHeight):canopyHeight;
+      const spread=a(.65,1.09)*(flower?.47:rim?1.12:1),yaw=a(-1.05,1.09);
+      const w=rim&&x>6.13?Math.min(spread,.82):spread;
+      const light=rim?a(1.34,1.68)*(.81+.17*edge):
+        a(.49,.77)*(1-.66*smooth(7.01,7.78,x))*(.25+1.21*smooth(-39.81,-40.41,z));
+      card(flower?P.daisies:rim&&i%3===0?P.fern:P.meadow,x,-.01,z,w,h,yaw,light,{
         wind:.54,flip:rand()<.5,nx:.12,ny:1,nz:-.18,level:i%4<2?0:i%4===2?1:2,
-        top:1.04,bottom:.15,leanX:h*(.075+.186*Math.sin(i*2.39)),
-        leanZ:h*a(-.13,.07),tint:flower?null:[.88,.98,.79]});
+        top:rim?1.12:1.04,bottom:.15,
+        leanX:h*(rim?-.087+.083*Math.sin(i*2.39):.075+.186*Math.sin(i*2.39)),
+        leanZ:h*a(-.13,.07),tint:flower?null:rim?[.97,1.04,.83]:[.88,.98,.79]});
       if(i%2===0)blades?.plant(x,0,z,Math.min(1.08,h*.80),light,.69);
       stats.clumps++;
       if(flower)stats.flowers++;

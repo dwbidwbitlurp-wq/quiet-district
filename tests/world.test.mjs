@@ -92,15 +92,17 @@ test('all solid facades, props and margins reject the player, with intended open
   }
 });
 
-test('all six optional lookout orders are walkable, including the inlet bridge and pier',async()=>{
+test('all 24 optional lookout orders are walkable, including the gardener’s trail',async()=>{
   const {VIEWPOINTS}=await import('../dist/engine/viewpoints.js');
   const ctx=makeWorld();
   ctx.found.add('giraffe');
   const nav=districtNavigator(ctx);
-  for(const a of VIEWPOINTS)for(const b of VIEWPOINTS.filter(p=>p!==a)){
-    const c=VIEWPOINTS.find(p=>p!==a&&p!==b);
+  const orders=list=>list.length?list.flatMap((item,i)=>orders(list.filter((_,k)=>i!==k)).map(t=>[item,...t])):[[]];
+  const routes=orders(VIEWPOINTS);
+  assert.equal(routes.length,24);
+  for(const order of routes){
     const p={x:4,z:-43.1,yaw:3};
-    for(const goal of [a,b,c]){
+    for(const goal of order){
       const route=nav.search(p,goal);
       assert.ok(route?.length>1,'no walk to '+goal.id);
       for(const q of route.slice(1)){

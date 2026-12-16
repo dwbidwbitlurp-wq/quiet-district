@@ -90,6 +90,38 @@ test('balanced to high to low releases depth and bloom targets on each transitio
   assert.equal(new Set(destroys).size,observed.size);
 });
 
+test('warmed optics survive preset switches but never pin a retired image or depth buffer',()=>{
+  const {ctx,lens,calls,destroys,observed}=makeOptics();
+  const compiled=new Set();
+  const disposed=new Set();
+  function frame(q,length){
+    ctx.quality=q;calls.length=0;
+    lens.render();
+    assert.equal(calls.length,length);
+    for(const {material} of calls)if(material&&!compiled.has(material)){
+      compiled.add(material);material.addEventListener('dispose',()=>disposed.add(material));
+    }
+    return calls.at(-1).material;
+  }
+  const compact=frame('medium',2);
+  assert.ok(compact.uniforms.depthImage.value);
+  const full=frame('high',5);
+  assert.ok(full.uniforms.glow.value);
+  assert.equal(compact.uniforms.image.value,null);
+  assert.equal(compact.uniforms.depthImage.value,null);
+  frame('low',1);
+  assert.equal(full.uniforms.image.value,null);
+  assert.equal(full.uniforms.depthImage.value,null);
+  assert.equal(full.uniforms.glow.value,null);
+  assert.equal(disposed.size,0);
+  assert.equal(frame('medium',2),compact);
+  assert.equal(frame('high',5),full);
+  assert.equal(compiled.size,4);
+  lens.dispose();
+  assert.equal(disposed.size,4);
+  assert.deepEqual(new Set(destroys),observed);
+});
+
 test('a thrown source draw restores fog and retries directly without any retained target',()=>{
   const rig=makeOptics();
   const {ctx,lens,calls,observed,destroys}=rig;

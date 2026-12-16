@@ -19,9 +19,25 @@ const pads=PUDDLES.map(p=>{
 });
 pads.push({x:-26,z:-49.7,w:6.4,d:2.35,pond:true});
 
+// Reject only when every outer vertex misses the same side of the
+// frustum. Homogeneous clip space also works for points behind the eye.
+// Keep a small margin for lens jitter and floating-point roundoff.
+function offscreen(m,edge,y){
+  let common=15;
+  const u0=m[4]*y+m[12],v0=m[5]*y+m[13],w0=m[7]*y+m[15];
+  for(let i=0;i<edge.length;i+=2){
+    const x=edge[i],z=edge[i+1];
+    const u=m[0]*x+m[8]*z+u0,v=m[1]*x+m[9]*z+v0;
+    const w=m[3]*x+m[11]*z+w0,pad=w+.012+.008*Math.abs(w);
+    common&=(u< -pad?1:0)|(u>pad?2:0)|(v< -pad?4:0)|(v>pad?8:0);
+    if(!common)return false;
+  }
+  return !!common;
+}
+
 // Project the corners of a horizontal slab. Near-plane intersections span
 // the edge of the screen conservatively, without dividing by a negative w.
-export function reflectionBounds(matrix,eye,out){
+export function reflectionBounds(matrix,eye,out,edges){
   const m=matrix.elements;
   let left=1,right=-1,bottom=1,top=-1,total=0;
   let nearest=Infinity;
@@ -53,6 +69,18 @@ export function reflectionBounds(matrix,eye,out){
     bottom=Math.min(y0,bottom);top=Math.max(y1,top);
   }
   if(total<.033)return false;
+  // Do not change the existing crop or plane if *any* water is visible.
+  // Include distant pools outside the crop search radius: reflections are
+  // shared by every water mesh, including glimpses through a doorway.
+  if(edges?.length===PUDDLES.length){
+    let visible=false;
+    for(let i=0;i<edges.length;i++){
+      if(!edges[i]||!offscreen(m,edges[i],PUDDLES[i].pond?PARK_HEIGHT:CITY_HEIGHT)){
+        visible=true;break;
+      }
+    }
+    if(!visible)return false;
+  }
   out.x=(left+right)*.5;
   out.y=-(top+bottom)*.5;
   out.sx=Math.max(.16,(right-left)*.5+.114);
@@ -95,6 +123,7 @@ export function makeReflection(b){
   layer.matrix.value=new T.Matrix4();
   if(ctx.software||ctx.mobile||!renderer?.isWebGLRenderer||!camera?.isPerspectiveCamera||
       !renderer.setRenderTarget||!renderer.getRenderTarget||!renderer.getContext)return layer;
+  const edges=layer.edges=[];
   const mirror=new T.PerspectiveCamera();
   const vp=new T.Matrix4(),clip=new T.Vector4(),corner=new T.Vector4();
   const previousEye=new T.Vector3(),previousRotation=new T.Quaternion(),area={};
@@ -206,7 +235,7 @@ export function makeReflection(b){
     }
     camera.updateMatrixWorld();
     vp.multiplyMatrices(projectionMatrix,camera.matrixWorldInverse);
-    if(!reflectionBounds(vp,position,area)||!reflectedCamera(camera,mirror,area,clip,corner))return;
+    if(!reflectionBounds(vp,position,area,edges)||!reflectedCamera(camera,mirror,area,clip,corner))return;
     vp.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse);
     try{
       draw(photo);

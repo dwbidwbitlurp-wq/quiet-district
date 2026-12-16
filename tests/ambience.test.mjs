@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {footing,makeSound,directionFor,shoreSound} from '../dist/atmosphere/sound.js';
+import {footing,makeSound,directionFor,shoreSound,outdoorCutoff} from '../dist/atmosphere/sound.js';
 import {pathsAt} from '../dist/atmosphere/meadow.js';
 import {PATHS} from '../dist/street/layout.js';
 import {pondRatio,wetAt} from '../dist/street/terrain.js';
@@ -54,6 +54,13 @@ test('water ambience follows the nearer bank and falls quiet in town',()=>{
     const a=shoreSound(-28+i*.5,-45),b=shoreSound(-27.9+i*.5,-45);
     assert.ok(Math.hypot(a.x-b.x,a.z-b.z)<.3,'windward shoreline must crossfade continuously');
   }
+});
+test('outdoor ambience brightness crosses doorways continuously without muffling a whole alley',()=>{
+  assert.equal(outdoorCutoff({}),12400);
+  assert.ok(outdoorCutoff({alley:1})>7500);
+  assert.ok(outdoorCutoff({chapel:1})<2000);
+  assert.ok(outdoorCutoff({hall:.51})<outdoorCutoff({hall:.5}));
+  assert.ok(outdoorCutoff({hall:.5})-outdoorCutoff({hall:.51})<100);
 });
 
 test('ripples follow alternating feet, even when muted, but skip a dry deck and reduced motion',()=>{
