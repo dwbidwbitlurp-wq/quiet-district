@@ -15,7 +15,8 @@ set "RESULT=%ERRORLEVEL%"
 goto finish
 
 :missing
-echo Python 3 is required. Install it or use the manual launch steps in README.md.
+echo Python 3 is required. Install Python 3, then open this file again.
+echo See START-RU.txt in the playable ZIP or README.md in the repository.
 set "RESULT=1"
 
 :finish

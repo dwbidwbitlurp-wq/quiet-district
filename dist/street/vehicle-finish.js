@@ -52,7 +52,7 @@ export function installVehicleMaterials(b){
   glass.side=b.T.FrontSide;
   glass.depthWrite=false;
   glass.userData.vehicleReflection=sky;
-  glass.customProgramCacheKey=()=> 'district-auto-glass-v4';
+  glass.customProgramCacheKey=()=> 'district-auto-glass-v5';
   glass.onBeforeCompile=shader=>{
     shader.uniforms.vehiclePanorama={value:sky};
     shader.fragmentShader=panorama+shader.fragmentShader.replace('#include <opaque_fragment>',`
@@ -61,11 +61,25 @@ export function installVehicleMaterials(b){
       float facing=clamp(abs(dot(eye,normal)),0.,1.);
       float fresnel=.041+.34*pow(1.-facing,4.2);
       float dust=smoothstep(.19,.62,sampledDiffuseColor.g);
-      vec3 reflectedScene=vehicleReflection(reflected,1.8+3.1*dust);
+      // Only the silver windshield has tagged UVs. Capillary residue
+      // gathers at its lower seal and dies off up the rubber corners.
+      float film=0.;
+      if(vMapUv.x>1.5){
+        vec2 st=vMapUv-vec2(2.,0.);
+        float side=min(st.x,1.-st.x);
+        float grain=clamp(.19+.58*dust+.18*sin(st.x*28.+.62)+.15*sin(st.x*83.+1.9),.09,.92);
+        float reach=.063+.076*grain+.068*(1.-smoothstep(.0,.22,side));
+        float sill=(1.-smoothstep(.009,reach,st.y))*(.50+.47*grain);
+        float gasket=(1.-smoothstep(.013,.072,side))*(1.-smoothstep(.14,.74,st.y));
+        film=max(sill,.49*gasket)*(.71+.29*dust);
+      }
+      vec3 reflectedScene=vehicleReflection(reflected,1.8+3.1*dust+9.*film);
       float above=smoothstep(-.16,.22,reflected.y);
-      float reflection=fresnel*(.56+.44*above)+.029*dust;
-      float coverage=clamp(.65+.16*dust+reflection,.67,.91);
-      outgoingLight=outgoingLight*(.41+.36*dust)+
+      float reflection=(fresnel*(.56+.44*above)+.029*dust)*(1.-.73*film);
+      float coverage=clamp(.65+.16*dust+reflection+.117*film,.67,.91);
+      vec3 pane=outgoingLight*(.41+.36*dust);
+      pane=mix(pane,.67*pane+vec3(.039,.030,.017),film);
+      outgoingLight=pane+
         reflectedScene*vec3(.83,.94,1.01)*reflection/coverage;
       diffuseColor.a=coverage;
       #include <opaque_fragment>

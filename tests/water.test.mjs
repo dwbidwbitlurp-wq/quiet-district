@@ -211,3 +211,53 @@ test('both water shaders follow the live camera-space shoulder axis without a wo
   }
   sample.dispose();
 });
+
+test('throttling fades the last projection with no new draws and frees the held target',()=>{
+  const {ctx,root,layer,seen,restored}=fixture();
+  root.updateWater();
+  let disposed=0;
+  seen[0].addEventListener('dispose',()=>disposed++);
+  const at=(t,fps)=>{
+    ctx.elapsed=t;ctx.fps=fps;
+    root.updateWater();restored();
+    return layer.amount.value;
+  };
+  assert.equal(at(1.05,25),1);
+  const a=at(1.10,25),b=at(1.15,30),c=at(1.20,37);
+  assert.ok(a<1&&a>b&&b>c&&c>0);
+  assert.equal(at(1.25,43),0);
+  assert.equal(disposed,1);assert.equal(seen.length,1);
+  assert.equal(layer.map.value,null);
+  assert.equal(at(1.30,44),0);
+  const d=at(1.36,49),e=at(1.43,54);
+  assert.ok(d>0&&d<e&&e<1);
+  assert.equal(at(1.52,60),1);
+  assert.equal(seen.length,2);
+  assert.notEqual(seen[0],seen[1]);
+  root.disposeWater();
+});
+
+test('a stale hold never bleeds into a new lens, light, mode or reduced-motion view',()=>{
+  for(const change of [
+    ctx=>{ctx.camera.position.x+=1;},ctx=>ctx.camera.rotateY(.32),
+    ctx=>{ctx.camera.fov=52;ctx.camera.updateProjectionMatrix();},
+    ctx=>{ctx.flashlight={visible:true};},ctx=>{ctx.air.sun.shadow.needsUpdate=true;},
+    ctx=>{ctx.mode='pause';},ctx=>{ctx.settings.motion=false;},ctx=>{ctx.elapsed=-1;}
+  ]){
+    const {ctx,root,layer,seen}=fixture();
+    root.updateWater();ctx.elapsed=1.04;ctx.fps=23;root.updateWater();
+    ctx.elapsed=1.08;change(ctx);root.updateWater();
+    assert.equal(layer.amount.value,0,change.toString());
+    assert.equal(layer.map.value,null);
+    assert.equal(seen.length,1);root.disposeWater();
+  }
+  const {ctx,root,layer,seen}=fixture();
+  root.updateWater();ctx.elapsed=1.03;ctx.fps=24;root.updateWater();
+  ctx.elapsed=1.10;root.updateWater();assert.ok(layer.amount.value<1);
+  ctx.mode='photo';root.updateWater();
+  assert.equal(layer.amount.value,1);
+  assert.equal(seen.length,2);assert.equal(seen[1].width,864);
+  ctx.mode='play';root.updateWater();
+  assert.equal(layer.amount.value,0);assert.equal(layer.map.value,null);
+  root.disposeWater();
+});

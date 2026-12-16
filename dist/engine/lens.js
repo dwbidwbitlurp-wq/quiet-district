@@ -166,7 +166,10 @@ void main(){
     vec3 outPoint=(viewToWorld*vec4(p,1.)).xyz;
     float shelter=canopyShelter(outPoint);
     if(shelter>0.)color*=mix(vec3(1.),vec3(.31,.385,.46),shelter);
-    float veiling=worldVeil(viewToWorld[3].xyz,outPoint,length(p),vaporBands);
+    if(accent.z>0.)color*=vec3(1.)+vec3(.36,.43,.21)*(accent.z*gladeSunbelt(outPoint));
+    vec3 eye=viewToWorld[3].xyz;
+    float veiling=worldVeil(eye,outPoint,length(p),vaporBands);
+    if(accent.w>0.)veiling+=(1.-veiling)*accent.w*gladeOpening(eye,outPoint);
     if(optical.w>0.) {
       float k=smoothstep(14.,24.,z);
       color=mix(color,optical.rgb,1.-exp(-optical.w*z*z*k));

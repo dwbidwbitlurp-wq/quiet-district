@@ -1,10 +1,14 @@
 """Local launcher smoke: python3 tools/test-play.py."""
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+from runpy import run_path
 from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
 from urllib.error import HTTPError
 from urllib.request import urlopen
+from zipfile import ZipFile
 
 from play import HOST, ROOT, create_server
 
@@ -34,6 +38,28 @@ class PlayTest(unittest.TestCase):
         with TemporaryDirectory() as folder:
             with self.assertRaises(FileNotFoundError):
                 create_server(0, Path(folder))
+
+    def test_playable_archives_have_only_current_game_files_and_are_reproducible(self):
+        project = ROOT.parent
+        package = run_path(str(project / "tools" / "package-play.py"))
+        with TemporaryDirectory() as folder, redirect_stdout(StringIO()):
+            first = Path(folder) / "first.zip"
+            second = Path(folder) / "second.zip"
+            self.assertEqual(package["main"]([str(first)]), 0)
+            self.assertEqual(package["main"]([str(second)]), 0)
+            self.assertEqual(first.read_bytes(), second.read_bytes())
+            expected = {p.relative_to(project).as_posix(): p for p in ROOT.rglob("*") if p.is_file()}
+            for name in ("PLAY-WINDOWS.cmd", "tools/play.py"):
+                expected[name] = project / name
+            with ZipFile(first) as archived:
+                root = "Quiet-District/"
+                self.assertEqual(set(archived.namelist()),
+                                 {root + p for p in (*expected, "START-RU.txt")})
+                for name, file in expected.items():
+                    self.assertEqual(archived.read(root + name), file.read_bytes(), name)
+                instructions = archived.read(root + "START-RU.txt").decode("utf-8-sig")
+                self.assertIn("127.0.0.1:8000", instructions)
+                self.assertIn("PLAY-WINDOWS.cmd", instructions)
 
 
 if __name__ == "__main__":

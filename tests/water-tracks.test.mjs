@@ -78,3 +78,26 @@ test('the shared sole cannot draw on foliage, water or glass in the software pla
   const changed=f.pixels.filter(p=>p!==base).length;
   assert.ok(changed>100&&changed<900,changed+' changed pixels');
 });
+
+test('muted contacts reach optional grass on the splash clock without overriding reduced motion',()=>{
+  const {ctx,p,tracks,tick}=walking();
+  const audio=makeSound(ctx),grass=[],splashes=[];audio.setVolume(0,0,0);
+  ctx.street.ripple=(x,z)=>splashes.push([x,z]);
+  ctx.grassSole=(x,z,fast)=>grass.push([x,z,fast]);
+  p.place({x:0,z:28,yaw:.33});
+  audio.playSound('step');
+  assert.equal(grass.length,1);
+  assert.deepEqual(grass[0],[...splashes[0],false]);
+  p.walkCycle=Math.PI;p.z=26;
+  audio.playSound('running');
+  assert.deepEqual(grass[1],[p.x-.11*Math.cos(.33),p.z+.11*Math.sin(.33),true]);
+  ctx.settings.motion=false;tick();
+  p.z=28;audio.playSound('step');p.z=26;audio.playSound('step');
+  assert.equal(grass.length,2);
+  assert.equal(splashes.length,1);
+  assert.equal(tracks.amount.value,0);
+  delete ctx.grassSole;
+  ctx.settings.motion=true;p.z=28;audio.playSound('step');
+  assert.equal(splashes.length,2);
+  audio.dispose();
+});

@@ -117,7 +117,11 @@ export function buildAtmosphere(ctx) {
     // the footbridge. Keep the warm room and the glade's mist independent.
     const bank=smooth(-29,-40,p.z)*smooth(1,-6,p.x)*(1-a.hall);
     const day=.01565-.0044*a.street-.0042*a.park-.0024*bank;
-    fog.density=clamp(day+a.grove*.0035-inside*.0041+.0123*a.mist,.008,.039);
+    // Retain broad damp air, but move the luminous part behind the arch
+    // into the directional pocket. The direct/low renderer keeps the
+    // established average because it cannot integrate a separate layer.
+    const pocket=ctx.software||(quality!=='low'&&ctx.lens?.supported===true&&ctx.settings?.lens!==false);
+    fog.density=clamp(day+a.grove*.0035-inside*.0041+(pocket?.0016:.0123)*a.mist,.008,.039);
     if(!ctx.software&&(ctx.lens?.supported===false||quality==='low'||ctx.settings?.lens===false))
       fog.density+=.0032*a.mist+.0009*a.street;
     sky.update(t,a);

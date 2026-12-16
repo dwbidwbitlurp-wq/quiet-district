@@ -21,8 +21,8 @@ const world=makeWorld();
 const observations=installObservations(world,()=>{});
 const nav=districtNavigator(world),p=world.player;
 const item=id=>world.interactables.find(v=>v.id===id);
-const orders=items=>items.flatMap(a=>items.filter(b=>b!==a)
-  .map(b=>[a,b,items.find(c=>c!==a&&c!==b)]));
+const orders=items=>items.length===0?[[]]:items.flatMap((first,index)=>
+  orders(items.filter((_,k)=>k!==index)).map(tail=>[first,...tail]));
 const clues=orders(['alley','home','chapel'].map(item));
 const routes=orders(VIEWPOINTS),readings=OBSERVATIONS.map(v=>item(v.id));
 const rates=[15,25,30,60,90,'variable'];
@@ -79,17 +79,18 @@ function walkTo(goal,rate,phase){
 function itinerary(index,rate,phase){
   world.found.clear();observations.reset();p.place(world.spawn);
   p.crouched=phase==='crouch';
-  const stops=[...clues[index],item('giraffe'),...routes[(index*5+4)%6],...readings];
+  const route=routes[deep?index:Math.floor(index*routes.length/clues.length)];
+  const stops=[...clues[index%clues.length],item('giraffe'),...route,...readings];
   for(const stop of stops)walkTo(stop,rate,phase);
   assert.equal(world.found.size,4);
   assert.equal(world.observed.size,readings.length);
   totals.routes++;
 }
-for(let n=0;n<6;n++){
+for(let n=0;n<(deep?routes.length:clues.length);n++){
   if(deep)for(const rate of rates)for(const phase of phases)itinerary(n,rate,phase);
   else itinerary(n,rates[n],phases[n%phases.length]);
 }
-assert.equal(totals.routes,deep?108:6);
-assert.equal(totals.arrivals,totals.routes*(7+readings.length));
+assert.equal(totals.routes,deep?routes.length*rates.length*phases.length:clues.length);
+assert.equal(totals.arrivals,totals.routes*(clues[0].length+1+VIEWPOINTS.length+readings.length));
 assert(totals.ripples>0,'route did not exercise a wet step');
 console.log('Pass:',JSON.stringify(totals));

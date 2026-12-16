@@ -420,11 +420,62 @@ function mainEast(b,r){
   // Overgrown ivy-draped retaining wall in the near right corner.
   b.box('stone',0xa09880,20.05,1.46,27.04,24.079,3.04,24.33,31);
   b.at(7.985,0,27.05,-PI*.5,()=>{
+    // Where capstones have spalled, let the old wall shed rain at the break
+    // rather than adding an identical weathering stamp at every joint.
+    const wear={
+      1:[[-1.19,.32],[-.968,.57],[-.711,.06],[.278,.08],[.814,.21],[1.19,.36]],
+      2:[[-1.19,.86],[-.865,.68],[-.491,.15],[.318,.05],[.912,.77],[1.19,.53]],
+      4:[[-1.19,.12],[-.744,.04],[-.519,.55],[-.168,.42],[.561,.12],[1.19,.68]]
+    };
+    function wornCap(x,colour,outline){
+      const stones=outline.map(([u,chip])=>{
+        const v=x+u;
+        return {
+          foot:[v,2.871+.059*chip*chip,.268-.106*chip],edge:[v,3.047-.062*chip,.285-.025*chip],
+          lip:[v,3.107-.093*chip,.216-.095*chip],
+          back:[v,3.109-.021*Math.max(0,chip-.35),-.149],bed:[v,2.871,-.149],
+          shade:tint(colour,.836-.116*chip),fracture:tint(colour,.931+.138*chip),
+          top:tint(colour,1.018-.088*chip),underside:tint(colour,.66+.155*chip)
+        };
+      });
+      for(let j=1;j<stones.length;j++){
+        const a=stones[j-1],d=stones[j];
+        b.face('stone',[a.shade,d.shade,d.fracture,a.fracture],[a.foot,d.foot,d.edge,a.edge]);
+        b.face('stone',[a.fracture,d.fracture,d.top,a.top],[a.edge,d.edge,d.lip,a.lip]);
+        b.face('stone',[a.top,d.top,colour,colour],[a.lip,d.lip,d.back,a.back]);
+        b.face('stone',[a.shade,d.shade,d.underside,a.underside],[a.bed,d.bed,d.foot,a.foot]);
+      }
+      const a=stones[0],d=stones.at(-1),end=p=>[p.foot,p.edge,p.lip,p.back,p.bed];
+      b.face('stone',tint(colour,.89),end(a));
+      b.face('stone',tint(colour,.89),end(d).reverse());
+      b.face('stone',tint(colour,.81),[d.bed,a.bed,a.back,d.back]);
+    }
+    function wornFace(x,colour,outline){
+      // Same underlying slab and UV projection; the wet return starts under
+      // the most recessed part of its cap and dissipates down the face.
+      const notch=outline.reduce((a,d)=>a[1]>d[1]?a:d)[0];
+      const left=Math.max(-1.06,Math.min(.62,notch-.29));
+      const right=Math.max(left+.22,Math.min(1.09,notch+.28));
+      const [dark,damp,salt,dry]=[.806,.864,.954,1.036].map(f=>tint(colour,f));
+      const bay=[[-1.1785,2.386,salt,damp],[left,2.044,colour,dark],
+        [right,2.277,dry,damp],[1.1785,2.401,colour,salt]];
+      const row=bay.map(([u,breakY,body,cap])=>[[[x+u,.0605,.1145],colour],
+        [[x+u,breakY,.1145],body],[[x+u,2.8995,.1145],cap]]);
+      b.box('stone',colour,x,1.48,.036,2.357,2.839,.157,28);
+      for(let j=1;j<row.length;j++)for(let m=1;m<3;m++){
+        const q=[row[j-1][m-1],row[j][m-1],row[j][m],row[j-1][m]];
+        b.face('stone',q.map(v=>v[1]),q.map(v=>v[0]));
+      }
+    }
     for(let k=0;k<10;k++){
       const x=(k-4.5)*2.429;
-      b.box('stone',tint(0xbaad96,r(.81,1.09)),x,1.48,.036,2.357,2.839,.157,29);
+      const panel=tint(0xbaad96,r(.81,1.09)),profile=wear[k];
+      if(k===2)wornFace(x,panel,profile);
+      else b.box('stone',panel,x,1.48,.036,2.357,2.839,.157,29);
       b.box('stone',0x83775f,x-1.189,1.49,.082,.141,3.13,.221,29);
-      b.box('stone',tint(0xbdb7a5,r(.82,1.1)),x,2.99,.068,2.38,.238,.434);
+      const cap=tint(0xbdb7a5,r(.82,1.1));
+      if(profile)wornCap(x,cap,profile);
+      else b.box('stone',cap,x,2.99,.068,2.38,.238,.434);
       drip(b,r,x,2.9,.127,r(.91,2.16),r(.94,2.77),r()<.4);
       if(k!==2)b.ivy(x,3.19,.289,r(1.59,2.64),r(.79,3.1),0,1,r(.97,1.28));
     }

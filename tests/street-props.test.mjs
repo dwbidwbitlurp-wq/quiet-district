@@ -44,3 +44,20 @@ test('extra wear and litter preserve the street and schoolbag route',()=>{
   bag.action();
   assert.deepEqual(checked,['alley']);
 });
+
+test('only the silver car front pane uses the local seal finish',()=>{
+  const silver=frontRay('silver',0,1.19).intersectObjects(panes)[0];
+  const parcel=frontRay('parcel',.73,1.72).intersectObjects(panes)[0];
+  assert.ok(silver.uv.x>2&&silver.uv.x<3,'the retained pane in front of this cabin is tagged');
+  assert.ok(parcel.uv.x>=0&&parcel.uv.x<1,'other panes still use the same shared glass unchanged');
+  const car=CAR_PLOTS.find(p=>p.id==='silver');
+  let tagged=0;
+  for(const {geometry:{attributes:{uv,position}}} of panes)for(let i=0;i<uv.count;i++){
+    if(uv.getX(i)<1.5)continue;
+    const dx=position.getX(i)-car.x,dz=position.getZ(i)-car.z;
+    const front=dx*Math.sin(car.yaw)+dz*Math.cos(car.yaw);
+    assert.ok(front>.100*car.d&&front<.29*car.d);
+    tagged++;
+  }
+  assert.equal(tagged,48,'original bowed pane retains the same twelve quads');
+});

@@ -293,12 +293,17 @@ export function makeSound(world) {
     const surface=footing(world,x,z,trail);
     const alternation=step++%2?1:-1;
     const side=p?.stepSide===1||p?.stepSide===-1?p.stepSide:alternation;
-    if((surface==='pool'||surface==='wade')&&world.settings?.motion!==false&&world.street?.ripple){
+    const splash=(surface==='pool'||surface==='wade')&&world.street?.ripple;
+    const press=world.mode==='play'&&world.grassSole;
+    if((splash||press)&&world.settings?.motion!==false){
       const yaw=p?.yaw??0;
       const px=x+.11*side*Math.cos(yaw),pz=z-.11*side*Math.sin(yaw);
-      const wet=wetAt(px,pz)&&(world.groundHeight?.(px,pz)??0)<=.025;
-      const strength=fast?1.06+.075*Math.sin(step*2.39):.8+.05*Math.sin(step*2.39);
-      world.street.ripple(wet?px:x,wet?pz:z,strength);
+      if(splash){
+        const wet=wetAt(px,pz)&&(world.groundHeight?.(px,pz)??0)<=.025;
+        const strength=fast?1.06+.075*Math.sin(step*2.39):.8+.05*Math.sin(step*2.39);
+        world.street.ripple(wet?px:x,wet?pz:z,strength);
+      }
+      if(press)world.grassSole(px,pz,fast);
     }
     world.street?.printStep?.(x,z,p?.yaw??0,side,surface);
     return {surface,panX:side*.112};

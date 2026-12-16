@@ -7,7 +7,7 @@ import {shadePrints} from './tracks.js';
 import {floorGain} from './floor.js';
 import {illuminateAir} from './beams.js';
 import {localAir,roomAt,smooth} from '../atmosphere/math.js';
-import {canopyShelter,VAPOR_DISPLAY} from '../atmosphere/volume.js';
+import {canopyShelter,gladeSunbelt,VAPOR_DISPLAY} from '../atmosphere/volume.js';
 import {prepareSoftwareVolume,sampleSoftwareVolume} from '../atmosphere/softwareVolume.js';
 
 const clamp=x=>x<0?0:x>1?1:x;
@@ -322,13 +322,13 @@ export function finishLight(f,ctx,exposure) {
   const tone=ctx.settings?.lens?exposureCurve(f,regions,x0,z0,scale):null;
   const density=(fog?.density||.016)*(1.062+regions.grove*(tone?.31:.12)+regions.hall*.64+(tone?f.day*.241:0));
   const denseOutside=regions.hall*.47;
-  const optical=fog?prepareSoftwareVolume(f):null;
+  const mist=ctx.air?.mist||0;
+  const optical=fog?prepareSoftwareVolume(f,mist):null;
   const [vR,vG,vB]=VAPOR_DISPLAY;
   if(!f.fogLut||Math.abs(f.fogDensity-density)>.00013) {
     f.fogDensity=density;f.fogLut=lightLut(density);
   }
   const fogLut=f.fogLut;
-  const mist=ctx.air?.mist||0;
   const fogR=fog?Math.sqrt(fog.color.r)*221+24+mist*5.1:221;
   const fogG=fog?Math.sqrt(fog.color.g)*221+24+mist*5.3:221;
   const fogB=fog?Math.sqrt(fog.color.b)*221+25+mist*3.4:224;
@@ -475,6 +475,10 @@ export function finishLight(f,ctx,exposure) {
       }
       const shelter=(Z<-34&&Z> -43.9&&(kind===TILE.foliage||kind===TILE.solid))?canopyShelter(X,Y,Z):0;
       if(shelter){r*=1-.433*shelter;g*=1-.386*shelter;b*=1-.328*shelter;}
+      if(regions.clearing>0){
+        const dapple=regions.clearing*gladeSunbelt(X,Y,Z);
+        if(dapple){r*=1+.153*dapple;g*=1+.183*dapple;b*=1+.092*dapple;}
+      }
       const distance=d*Math.sqrt(radial);
       let air=fogLut[Math.min(2047,(distance*8)|0)];
       if(denseOutside>0&&Z>=-29.5&&(kind===TILE.room||kind===TILE.floor||kind===TILE.foliage)){

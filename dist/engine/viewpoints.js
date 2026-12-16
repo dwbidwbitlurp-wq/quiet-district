@@ -14,8 +14,8 @@ export const VIEWPOINTS=Object.freeze([
     description:'С мостика видна поляна за прудом. Над ручьём на камне высечен цветок.'
   },
   {
-    id:'nursery',name:'Тропа садовника',x:-16.95,z:-41.8,
-    description:'В траве у берега осталась выцветшая табличка с листом. Здесь тихо: через воду видны деревья дальнего берега.'
+    id:'nursery',name:'Тропа садовника',x:-15.80,z:-41.22,
+    description:'Если смотреть на воду, слева от настила в траве лежит выцветшая синяя табличка с листом.'
   }
 ].map(place=>Object.freeze({...place,area:place.name,radius:1.10,walkTo:true})));
 const NONE=Object.freeze([]);

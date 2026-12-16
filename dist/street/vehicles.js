@@ -5,7 +5,7 @@
  */
 import {CAR_PLOTS} from './layout.js';
 import {installVehicleMaterials} from './vehicle-finish.js';
-import {PI,TAU,rng,tint,clamp,smooth,mix,tile,uvRect} from './forge.js';
+import {PI,TAU,rng,tint,clamp,smooth,mix,lerpColor,tile,uvRect} from './forge.js';
 const rubber=0x252928,under=0x1e2221,seam=0x342f24,oldTin=0x8b8779;
 const lut={
   sedan:{roof:1.425,waist:.878,arch:.354,axle:.306,rf:.135,rb:-.206,glassF:.277,glassB:-.351,roofW:.792},
@@ -33,7 +33,7 @@ function frame(b,material,color,outer,inner,s,shade=1){
   }
 }
 const onQuad=(q,u,v)=>q[0].map((p,i)=>mix(mix(p,q[1][i],u),mix(q[3][i],q[2][i],u),v));
-function glass(b,c,p,s,axis,{crack=false,shield=false,permit=false,broken=false}={}){
+function glass(b,c,p,s,axis,{crack=false,shield=false,permit=false,broken=false,seal=false}={}){
   const position=(t,w,d)=>inset(p,t,w,d,axis,s);
   const orient=uv=>axis===2?uv:[uv[0],uv[3],uv[2],uv[1]];
   const panel=position(.960,.923,.007);
@@ -43,8 +43,11 @@ function glass(b,c,p,s,axis,{crack=false,shield=false,permit=false,broken=false}
     p[axis]+=s*bow*Math.pow(Math.sin(PI*u)*Math.sin(PI*v),.67);
     return p;
   };
-  const glazed=(material,color,q,texture)=>{
-    const n=bow?6:1,uv=orient(texture);
+  const glazed=(material,color,q,texture,grime=false)=>{
+    const n=bow?6:1;
+    // The integer UV offset selects the existing silver pane only; repeat
+    // wrap and LOD derivatives still sample the original shared glass map.
+    const layout=orient(texture),uv=grime?layout.map(([u,v])=>[u+2,v]):layout;
     for(let i=0;i<n;i++){
       const a=i/n,d=(i+1)/n,params=[[a,0],[d,0],[d,.5],[d,1],[a,1],[a,.5]];
       if(!bow){skin(b,material,color,q,s,uv);break;}
@@ -52,7 +55,14 @@ function glass(b,c,p,s,axis,{crack=false,shield=false,permit=false,broken=false}
       // shared edges have the exact same 3D positions and printed UVs.
       for(const row of [[0,1,2,5],[5,2,3,4]]){
         const map=row.map(k=>params[k]);
-        skin(b,material,color,map.map(([u,v])=>point(q,u,v)),s,map.map(([u,v])=>
+        // The CPU path keeps a faint lower-edge stain in the same smooth
+        // tessellation. No revised rasterizer or extra texture allocation.
+        const pigment=grime&&b.ctx.software?map.map(([u,v])=>{
+          if(v>.01)return color;
+          const bank=.13+.067*Math.sin(u*19+.7)+.094*Math.abs(2*u-1);
+          return lerpColor(color,0x927c5d,bank);
+        }):color;
+        skin(b,material,pigment,map.map(([u,v])=>point(q,u,v)),s,map.map(([u,v])=>
           uv[0].map((x,i)=>mix(mix(x,uv[1][i],u),mix(uv[3][i],uv[2][i],u),v))));
       }
     }
@@ -62,7 +72,7 @@ function glass(b,c,p,s,axis,{crack=false,shield=false,permit=false,broken=false}
   // hit van an irregular opening really exposes the cabin behind the shards.
   b.cast(false,()=>{
     if(!broken){
-      glazed('windscreen',c,panel,uvWindow);
+      glazed('windscreen',c,panel,uvWindow,seal);
     }else{
       const rim=[[0,0],[.28,0],[.66,0],[1,0],[1,.27],[1,.70],[1,1],
         [.70,1],[.33,1],[0,1],[0,.66],[0,.30]];
@@ -648,7 +658,7 @@ function cabin(b,car,p,r,detail) {
       glass(b,tint(color,1.09),window,s,2,{
         crack:(s===1&&['white','silver','burn'].includes(id))||(s===-1&&jeep),
         shield:s===1&&detail,permit:s===1&&(id==='silver'||id==='moss'),
-        broken:s===1&&id==='parcel'
+        broken:s===1&&id==='parcel',seal:s===1&&id==='silver'
       });
     }
   }

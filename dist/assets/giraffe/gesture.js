@@ -134,6 +134,8 @@ export function buildGesture(ctx,animal,face,lite,makeMesh) {
   const axis=new T.Vector3(),across=new T.Vector3(),normal=new T.Vector3();
   const matrix=new T.Matrix4(),point=new T.Vector3(),tip=new T.Vector3();
   let startX=0,startZ=0,stopped=0,offset=0,below=0,aside=0;
+  let assisted=false,delay=0;
+  function assist(active){assisted=active;}
   // The lens can turn freely while the world is paused. Anchor the offered
   // hand under the muzzle for small pans, and let it leave the frame when
   // looking elsewhere. Always recompute from the same pose, even on capture.
@@ -168,6 +170,7 @@ export function buildGesture(ctx,animal,face,lite,makeMesh) {
   }
   function start() {
     frozen=returning=false;
+    delay=0;
     startX=cam.position.x;startZ=cam.position.z;stopped=0;offset=0;below=0;aside=0;
   }
   function update(dt,t,age,hold) {
@@ -184,13 +187,18 @@ export function buildGesture(ctx,animal,face,lite,makeMesh) {
     const nose=point.distanceTo(cam.position);
     point.project(cam);
     const offscreen=point.z>1||abs(point.x)>1.35||abs(point.y)>1.65;
-    if(distance>.54||(age>1.4&&offscreen))stopped+=dt;
+    // Looking up from the ground can take longer than raising the palm.
+    // Slow the reach partway through, but only while the framing aid
+    // still has control. A deliberate turn or step away always wins.
+    const waiting=assisted&&age>1.4&&age<2.8&&offscreen;
+    delay=max(0,min(.70,delay+dt*(waiting?.7:-.5)));
+    if(distance>.54||(age>1.4&&offscreen&&!waiting))stopped+=dt;
     else if(stopped<.1)stopped=0;
     else stopped+=dt;
-    const reach=smooth(.37,2.38,age)*(1-smooth(4.37,5.90,age))*(1-smooth(.09,.55,stopped));
+    const reach=smooth(.37,2.38,age-delay)*(1-smooth(4.37,5.90,age))*(1-smooth(.09,.55,stopped));
     root.visible=reach>.001;
     if(!root.visible)return;
-    const easeIn=smooth(.45,2.78,age)*(1-smooth(4.12,5.74,age));
+    const easeIn=smooth(.45,2.78,age-delay)*(1-smooth(4.12,5.74,age));
     const contact=smooth(1.7,1.05,nose)*smooth(.73,.995,reach);
     const cup=contact*smooth(2.42,3.04,age)*(1-smooth(3.57,4.35,age));
     const withdraw=smooth(.92,.44,nose);
@@ -244,5 +252,5 @@ export function buildGesture(ctx,animal,face,lite,makeMesh) {
     }
     bend(t,easeIn,hold,.153*cup);
   }
-  return {root,hand,coat,start,update,reframe,bend};
+  return {root,hand,coat,start,update,reframe,bend,assist};
 }

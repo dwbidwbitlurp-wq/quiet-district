@@ -202,6 +202,13 @@ test('the bright mist is localized beyond the canopy, not a global fog override'
   air.update(0,.01);
   const entering=air.fog.density;
   assert.equal(air.mist,1,'lens sees the full bank of mist from the centre of the arch');
+  ctx.lens={supported:true};air.update(0,0);
+  assert.ok(air.fog.density<entering-.009,'only a supported film pass moves light out of the broad fog');
+  delete ctx.lens;air.update(0,0);
+  assert.equal(air.fog.density,entering,'no lens means the original broad fog');
+  ctx.lens={supported:false};air.update(0,0);
+  assert.ok(Math.abs(air.fog.density-entering-.0032)<1e-8,'the ordinary explicit fallback retains its slight compensation');
+  delete ctx.lens;
   ctx.camera.lookAt(12,1.64,-42.5);air.update(1,0);
   assert.ok(air.mist>0&&air.mist<1,'photo rotations blend without advancing time');
   ctx.camera.lookAt(5,2.4,-20);air.update(1,.01);

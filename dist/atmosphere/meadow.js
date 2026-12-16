@@ -249,7 +249,7 @@ export function paintMeadow(ctx,leaves,blades,shadeAt=()=>0){
   }
   // Soft-edged drifts of flowering grasses. A dense layer of ordinary
   // blades supports the sparser, taller heads, especially against the light.
-  function drift(x,z,rx,rz,height,light,flowers) {
+  function drift(x,z,rx,rz,height,light,flowers,wallFoot=null) {
     const n=Math.max(16,Math.ceil(Math.PI*rx*rz*10.6));
     for(let i=0;i<n;i++){
       const t=rand()*TAU,r=Math.sqrt(rand());
@@ -273,7 +273,18 @@ export function paintMeadow(ctx,leaves,blades,shadeAt=()=>0){
         card(P.moss,px,.009,pz,w*1.28,w*.78,yaw,light*.82,{
           flat:true,wind:0,level:0,tint,bottom:1,top:1});
       }
-      card(i%8===1?P.sedge:P.meadow,px,-.008-Math.abs(rise)*.5,pz,w,h,yaw,v,{
+      const joint=wallFoot?.[i];
+      if(joint){
+        // The lowest ivy runners feed broad leaves in the wet plinth
+        // joint; thinner grass takes over where the exposed slab dries.
+        // Re-home this drift card without disturbing the grass seed stream.
+        const [id,sx,sz,sw,sh,heading]=joint;
+        const y=ctx.groundHeight?.(sx,sz)??(sx> -15.78?.087:0);
+        card(id,sx,y-.012,sz,sw,sh,heading,v*1.14,{
+          wind:.21,tint:id===P.fern?shadeTint:calm,level:lod,flip:i%2===0,
+          nx:.39,ny:.91,nz:-.18,bottom:.52,top:1.21,pitch:.23,roll:.13*Math.sin(i*2.39),
+          warp:.042,wrap:.41});
+      }else card(i%8===1?P.sedge:P.meadow,px,-.008-Math.abs(rise)*.5,pz,w,h,yaw,v,{
         wind,tint,level:lod,flip:i%2===0,nx:.12,ny:1,nz:-.18,
         bottom:.43,top:1.24,rise,leanX:bend,leanZ:-bend*.37});
       blades?.plant(px,0,pz,h,v,.78);
@@ -415,6 +426,16 @@ export function paintMeadow(ctx,leaves,blades,shadeAt=()=>0){
     [-9.67,-34.96,2.21,1.73,.37],[.79,-42.33,1.71,2.13,.53],
     [5.91,-44.12,1.43,1.49,.53],[7.22,-44.47,1.7,2.1,.65]
   ])patch({x,y:0,z,width:w,depth:d,height:h,flowers:.154});
+  // Two runners already rise out of the brick foot at z=-10.17 and -8.23.
+  // Borrow twelve cards from the nearby drift, in two interrupted fans.
+  const alleyFoot=[
+    [P.ivyMat,-15.805,-10.19,.43,.45,1.40], [P.nettles,-15.68,-10.09,.41,.38,1.04],
+    [P.fern,-15.56,-9.97,.37,.31,.67], [P.fern,-15.47,-9.83,.31,.24,-.78],
+    [P.ivyMat,-15.72,-9.76,.32,.35,1.15], [P.nettles,-15.56,-9.60,.29,.26,1.06],
+    [P.sedge,-15.39,-9.43,.22,.17,-.21], [P.ivyMat,-15.80,-8.26,.39,.39,1.51],
+    [P.nettles,-15.67,-8.13,.34,.31,.88], [P.fern,-15.54,-8.01,.32,.23,-.57],
+    [P.meadow,-15.44,-7.89,.23,.17,.51], [P.sedge,-15.36,-7.71,.19,.13,.72]
+  ];
   rand=random(0xd52153f5);
   for(const entry of [
     [2.26,29.06,1.12,1.31,.51,1.56,.54],
@@ -423,7 +444,7 @@ export function paintMeadow(ctx,leaves,blades,shadeAt=()=>0){
     [-2.97,24.51,1.43,1.32,.56,1.32,.27],
     [-5.13,20.36,1.63,.88,.46,1.38,.29],
     [1.86,17.04,1.46,1.21,.43,1.37,.19],
-    [-15.24,-8.32,.68,2.5,.32,.72,.10],
+    [-15.24,-8.32,.68,2.5,.32,.72,.10,alleyFoot],
     [1.36,-39.96,1.82,1.13,.69,1.37,.26],
     [2.32,-41.24,1.22,1.49,.74,1.59,.48],
     [2.05,-44.71,1.69,1.58,.81,1.49,.42],

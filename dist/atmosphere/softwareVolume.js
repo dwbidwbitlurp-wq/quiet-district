@@ -1,4 +1,4 @@
-import {localVeil,viewVolume} from './volume.js';
+import {gladeOpening,localVeil,viewVolume} from './volume.js';
 
 // Vapor is low-frequency in both world position and depth. Evaluate the
 // analytic HUD-free sky profile on a small camera-ray lattice, then sample
@@ -6,15 +6,15 @@ import {localVeil,viewVolume} from './volume.js';
 // grass sharp without solving three slanted integrals a million times.
 const STEP=2.7, STEPS=48;
 const LAST=STEPS-1;
-function match(c,f) {
-  if(!c||c.w!==f.width||c.h!==f.height||c.fx!==f.fx||c.fy!==f.fy||c.quality!==f.quality)return false;
+function match(c,f,mist) {
+  if(!c||c.w!==f.width||c.h!==f.height||c.fx!==f.fx||c.fy!==f.fy||c.quality!==f.quality||c.mist!==mist)return false;
   const inv=f.inv;
   for(let i=0;i<16;i++)if(c.inv[i]!==inv[i])return false;
   return true;
 }
-export function prepareSoftwareVolume(f) {
+export function prepareSoftwareVolume(f,mist=0) {
   let c=f.vaporGrid;
-  if(match(c,f))return c.any?c:null;
+  if(match(c,f,mist))return c.any?c:null;
   const w=f.width,h=f.height,{fx,fy,inv}=f,quality=f.quality;
   const nx=quality>1?18:13,ny=quality>1?13:10,stride=nx*STEPS;
   if(!c||w!==c.w||h!==c.h||quality!==c.quality){
@@ -28,12 +28,12 @@ export function prepareSoftwareVolume(f) {
       const v=i*(ny-1)/Math.max(1,h-1),index=Math.min(ny-2,v|0);
       indexesY[i]=index*stride;ratiosY[i]=v-index;
     }
-    c=f.vaporGrid={w,h,fx,fy,quality,
+    c=f.vaporGrid={w,h,fx,fy,quality,mist,
       indexesX,ratiosX,indexesY,ratiosY,
       values:new Float32Array(nx*ny*STEPS),
       inv:Float64Array.from(inv),nx,ny,stride,any:false};
   }else{
-    c.fx=fx;c.fy=fy;c.inv.set(inv);
+    c.fx=fx;c.fy=fy;c.mist=mist;c.inv.set(inv);
   }
   const {values}=c,x0=inv[12],y0=inv[13],z0=inv[14];
   const bands=viewVolume(z0);
@@ -47,7 +47,9 @@ export function prepareSoftwareVolume(f) {
       values[at++]=0;
       for(let k=1;k<STEPS;k++){
         const d=k*STEP;
-        const fog=localVeil(bands,x0,y0,z0,x0+rx*d,y0+ry*d,z0+rz*d,d*length);
+        const x1=x0+rx*d,y1=y0+ry*d,z1=z0+rz*d;
+        let fog=localVeil(bands,x0,y0,z0,x1,y1,z1,d*length);
+        if(mist>0)fog+=(1-fog)*mist*gladeOpening(x0,y0,z0,x1,y1,z1);
         any ||= fog>.0001;
         values[at++]=fog;
       }

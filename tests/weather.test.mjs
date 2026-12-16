@@ -1,7 +1,27 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {SKY_NOISE_SIZE,makeSkyNoise,makeCloudSampler,sampleOvercast,linearByte,SUN_UNIT} from '../dist/atmosphere/weather.js';
-import {canopyShelter,localVeil,viewVolume,vaporOpacity,VAPOR_DISPLAY} from '../dist/atmosphere/volume.js';
+import {canopyShelter,gladeOpening,gladeSunbelt,localVeil,viewVolume,vaporOpacity,VAPOR_DISPLAY} from '../dist/atmosphere/volume.js';
+
+test('glade backlight accumulates behind the subject and fades in real space',()=>{
+  const eye=[7.085,1.06,-36.95];
+  const sample=(x,y,z)=>gladeOpening(...eye,x,y,z);
+  assert.equal(sample(6,3,-40),0);
+  assert.equal(sample(6,5,-48.9),0,'never washes the animal at the opening');
+  assert.equal(sample(6,3,-36),0);
+  assert.ok(sample(5,5,-58)>.43,'midground behind the head keeps silver light');
+  assert.equal(sample(-4,5,-58),0,'lateral treeline is outside the opening');
+  assert.equal(sample(6,18,-58),0,'does not reach sky or high roofs');
+  assert.ok(sample(5,5,-51)<sample(5,5,-58),'entrance feathers monotonically');
+  assert.ok(Math.abs(sample(5,5,-49.45-1e-4)-sample(5,5,-49.45+1e-4))<1e-8);
+  assert.equal(gladeOpening(0,2,-51,5,4,-72),0,'cannot sit behind a viewer already beyond it');
+});
+
+test('glade sunlight catches a small blade-height belt, not the roots or the animal',()=>{
+  assert.ok(gladeSunbelt(5.48,.78,-42)>.35);
+  for(const [x,y,z] of [[5.48,.1,-42],[5.48,1.8,-42],[5.48,.78,-48],[1,.78,-42],[5.48,.78,-38]])
+    assert.equal(gladeSunbelt(x,y,z),0);
+});
 
 test('overcast cloud lookup is deterministic, tileable, seam-free and softly directional',()=>{
   const values=makeSkyNoise();

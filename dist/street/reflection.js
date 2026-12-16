@@ -9,6 +9,8 @@ import {PUDDLES} from './layout.js';
 const clamp=(x,low,high)=>Math.max(low,Math.min(high,x));
 const noWater=()=>({map:{value:null},matrix:{value:null},amount:{value:0}});
 const CITY_HEIGHT=.018, PARK_HEIGHT=.012;
+const BLEND_TIME=.19;
+const ease=t=>t*t*(3-2*t);
 
 // Project bounding rectangles, not a 3D sphere. A sphere around the pond
 // would cover the sky even when the walker is looking above the horizon.
@@ -129,6 +131,7 @@ export function makeReflection(b){
   const previousEye=new T.Vector3(),previousRotation=new T.Quaternion(),area={};
   let target=null,failed=false,ready=false,still=false,blocked=false;
   let previousT=-1,previousF=0,previousA=0,lastLamp=false;
+  let lastMode,blendT=-1,blendFrom=0;
   const excluded=[],street=[];
   function prepare(){
     scene.traverse(m=>{
@@ -149,15 +152,15 @@ export function makeReflection(b){
     layer.map.value=null;layer.amount.value=0;
     target?.dispose();target=null;previousT=-1;
   }
-  function invalidate(){release();failed=false;}
+  function invalidate(){release();failed=false;blendT=-1;}
   renderer.domElement?.addEventListener?.('webglcontextlost',invalidate);
-  (ctx.onQuality??=[]).push(q=>{if(q!=='high')release();});
+  (ctx.onQuality??=[]).push(q=>{if(q!=='high'){release();blendT=-1;}});
   root.disposeWater=()=>{
     release();
     renderer.domElement?.removeEventListener?.('webglcontextlost',invalidate);
   };
 
-  function draw(photo){
+  function draw(photo,gain){
     const resized=!target||still!==photo;
     if(resized){
       release();
@@ -205,31 +208,63 @@ export function makeReflection(b){
     }
     layer.matrix.value.copy(vp);
     layer.map.value=target.texture;
-    layer.amount.value=1;
+    layer.amount.value=gain;
   }
 
   root.updateWater=()=>{
+    const prior=layer.amount.value;
     layer.amount.value=0;
     const photo=ctx.mode==='photo',t=ctx.elapsed||0;
-    if(ctx.quality!=='high'||ctx.settings?.battery){if(target)release();return;}
-    if(failed||camera.position.y<=.1)return;
+    if(ctx.quality!=='high'||ctx.settings?.battery||failed||camera.position.y<=.1){
+      if(target)release();
+      blendT=-1;return;
+    }
+    const wasBlocked=blocked;
     if(ctx.fps>0&&ctx.fps<29)blocked=true;
     else if(ctx.fps>=44)blocked=false;
-    if(!photo&&blocked)return;
-    if(ctx.air?.sun?.shadow?.needsUpdate){previousT=-1;return;}
+    const change=lastMode!==ctx.mode;
+    lastMode=ctx.mode;
+    if(change||ctx.mode!=='play'||ctx.settings?.motion===false||t<blendT)blendT=-1;
+    else if(blocked!==wasBlocked){
+      blendT=t;blendFrom=prior;
+    }
+    if(!photo&&blocked&&!target){blendT=-1;return;}
+    const refresh=ctx.air?.sun?.shadow?.needsUpdate;
     const {position,quaternion,projectionMatrix}=camera;
     const e=projectionMatrix.elements;
     const age=t-previousT;
     const delta=previousEye.distanceToSquared(position);
     const turn=1-Math.abs(previousRotation.dot(quaternion));
-    if(target&&still===photo&&previousT>=0&&age>=0&&previousF===e[5]&&previousA===e[0]&&
-        lastLamp===!!ctx.flashlight?.visible){
+    const valid=target&&still===photo&&previousT>=0&&age>=0&&previousF===e[5]&&previousA===e[0]&&
+      lastLamp===!!ctx.flashlight?.visible;
+    // At the slow threshold stop drawing the second eye immediately.
+    // Fade its last world projection into the local probes. Advance the
+    // fade faster while moving, and never resurrect an older silhouette.
+    if(!photo&&blocked){
+      if(valid&&!refresh&&blendT>=0&&prior>0){
+        const fade=Math.max((t-blendT)/BLEND_TIME,(age-.29)/BLEND_TIME,
+          (delta-.09)/.47,(turn-.0011)/.0066);
+        if(fade<1){
+          layer.amount.value=Math.min(prior,blendFrom*(1-ease(fade)));
+          return;
+        }
+      }
+      release();blendT=-1;return;
+    }
+    if(refresh){previousT=-1;blendT=-1;return;}
+    let gain=1;
+    if(blendT>=0){
+      const blend=(t-blendT)/BLEND_TIME;
+      if(blend>=1)blendT=-1;
+      else gain=blendFrom+(1-blendFrom)*ease(blend);
+    }
+    if(valid){
       const steady=delta<(photo?1e-8:.0016)&&turn<(photo?1e-9:.00009);
       const animate=ctx.settings?.motion!==false&&!photo;
       // The cached projection stays attached to the world during a pan.
       // Let out-of-frame rays fall through to their local panorama.
       if((steady&&(!animate||age<.29))||(!photo&&age<.105)){
-        if(delta<1.6&&turn<.018)layer.amount.value=1;
+        if(delta<1.6&&turn<.018)layer.amount.value=gain;
         return;
       }
     }
@@ -238,7 +273,7 @@ export function makeReflection(b){
     if(!reflectionBounds(vp,position,area,edges)||!reflectedCamera(camera,mirror,area,clip,corner))return;
     vp.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse);
     try{
-      draw(photo);
+      draw(photo,gain);
       previousEye.copy(position);previousRotation.copy(quaternion);
       previousF=e[5];previousA=e[0];previousT=t;
       lastLamp=!!ctx.flashlight?.visible;

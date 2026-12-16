@@ -75,6 +75,42 @@ export function localVeil(c,ox,oy,oz,x,y,z,distance) {
   if(c.ravine>0)amount+=c.ravine*stratum(STRATA.ravine,ox,oy,oz,x,y,z,distance);
   return vaporOpacity(amount)*smooth(1,8,distance);
 }
+// Place the brightest part of the backlight through the existing opening.
+// A ray sees it after entering the moist pocket, not on the near canopy or
+// actor. Both renderers intersect the same soft cross-section in world space.
+const GLADE=Object.freeze({
+  front:-49.45, depth:-58.8, section:-50.2,
+  axis:5.72, lean:.19, core:.86, edge:3.35,
+  low:.45, waist:2.60, shoulder:5.45, crown:8.45, opacity:.48
+});
+export function gladeOpening(ox,oy,oz,x,y,z) {
+  const g=GLADE;
+  if(z>=g.front||z>=oz||oz<=g.section)return 0;
+  const t=clamp((g.section-oz)/(z-oz));
+  const h=oy+(y-oy)*t;
+  const u=ox+(x-ox)*t-g.axis-g.lean*(h-2.6);
+  const gate=smooth(g.low,g.waist,h)*(1-smooth(g.shoulder,g.crown,h));
+  return g.opacity*gate*(1-smooth(g.core,g.edge,Math.abs(u)))*smooth(g.front,g.depth,z);
+}
+
+// A low, broken ribbon where the leaf cover actually opens. This is
+// spatial sunlight, not an exposure lift on every shaded blade.
+const BELT=Object.freeze({
+  front:39.8, enter:41.55, exit:43.72, back:46.15,
+  axis:5.48, drift:.27, core:.66, edge:2.33,
+  low:.18, mid:.67, high:1.04, top:1.66
+});
+export function gladeSunbelt(x,y,z) {
+  const b=BELT,d=-z;
+  if(y<=b.low||y>=b.top||d<=b.front||d>=b.back)return 0;
+  const u=x-b.axis-b.drift*(d-42);
+  if(Math.abs(u)>=b.edge)return 0;
+  const grass=smooth(b.low,b.mid,y)*(1-smooth(b.high,b.top,y));
+  const lane=smooth(b.front,b.enter,d)*(1-smooth(b.exit,b.back,d));
+  const leaves=.48+.52*smooth(.17,.83,.5+.48*Math.sin(1.62*x+.91*z));
+  return grass*lane*leaves*(1-smooth(b.core,b.edge,Math.abs(u)));
+}
+
 // Keep broad occlusion under the established two-sided tree arch, not
 // a screen vignette. Low roots and wet soil have little sky exposure;
 // leaf tips and the lit gap between the limbs receive direct silver light.
@@ -89,10 +125,32 @@ export function canopyShelter(x,y,z) {
 }
 
 const glslNumber=n=>Number.isInteger(n)?n+'.':String(n);
+const gladeValue=key=>glslNumber(GLADE[key]);
+const beltValue=key=>glslNumber(BELT[key]);
 const glslColor=n=>n.toFixed(7);
 const shaderCall=([a,b,c,d,e,f,g,h,j])=>'vaporStratum(origin,point,distance,vec4('+[a,b,c,d].map(glslNumber).join(',')+'),vec4('+[e,f,g,h].map(glslNumber).join(',')+'),'+glslNumber(j)+')';
 export const VOLUME_GLSL=`
 const vec3 VAPOR_COLOR=vec3(${VAPOR_LINEAR.map(glslColor).join(',')});
+float gladeOpening(vec3 origin,vec3 point){
+  if(point.z>=${gladeValue('front')}||point.z>=origin.z||origin.z<=${gladeValue('section')})return 0.;
+  float t=clamp((${gladeValue('section')}-origin.z)/(point.z-origin.z),0.,1.);
+  vec3 air=mix(origin,point,t);
+  float u=air.x-${gladeValue('axis')}-${gladeValue('lean')}*(air.y-2.6);
+  float gate=smoothstep(${gladeValue('low')},${gladeValue('waist')},air.y)*
+    (1.-smoothstep(${gladeValue('shoulder')},${gladeValue('crown')},air.y));
+  return ${gladeValue('opacity')}*gate*(1.-smoothstep(${gladeValue('core')},${gladeValue('edge')},abs(u)))*
+    smoothstep(${glslNumber(-GLADE.front)},${glslNumber(-GLADE.depth)},-point.z);
+}
+float gladeSunbelt(vec3 p){
+  float d=-p.z;
+  if(p.y<=${beltValue('low')}||p.y>=${beltValue('top')}||d<=${beltValue('front')}||d>=${beltValue('back')})return 0.;
+  float u=p.x-${beltValue('axis')}-${beltValue('drift')}*(d-42.);
+  if(abs(u)>=${beltValue('edge')})return 0.;
+  float grass=smoothstep(${beltValue('low')},${beltValue('mid')},p.y)*(1.-smoothstep(${beltValue('high')},${beltValue('top')},p.y));
+  float lane=smoothstep(${beltValue('front')},${beltValue('enter')},d)*(1.-smoothstep(${beltValue('exit')},${beltValue('back')},d));
+  float leaves=.48+.52*smoothstep(.17,.83,.5+.48*sin(1.62*p.x+.91*p.z));
+  return grass*lane*leaves*(1.-smoothstep(${beltValue('core')},${beltValue('edge')},abs(u)));
+}
 float canopyShelter(vec3 p){
   if(p.y>=1.12||p.z>=-34.||p.z<=-43.9||p.x< -2.2||p.x>10.9)return 0.;
   float approach=smoothstep(34.,37.5,-p.z)*(1.-smoothstep(40.,43.9,-p.z));

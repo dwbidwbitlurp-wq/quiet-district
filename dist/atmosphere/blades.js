@@ -2,6 +2,7 @@ import {TAU, random, hash, clamp, byAnimal} from './math.js';
 import {brushVertex} from './brush.js';
 import {wetAt} from '../street/terrain.js';
 import {daisyGeometry} from './daisy.js';
+import {makeBladeSteps} from './footfall.js';
 
 // Individual curved blades break the hard bottom edge of the painted drifts.
 // The same small tuft is instanced only around the camera. It vanishes into
@@ -78,14 +79,31 @@ export function makeBlades(ctx,parent,view,brush){
   const T=ctx.THREE;
   if(ctx.software||ctx.renderer?.software||!T.InstancedMesh)return null;
   const radius={value:6.2},time={value:0};
+  const tread=makeBladeSteps(ctx);
+  const soleGLSL=tread?`
+    #ifdef USE_INSTANCING_COLOR
+            // The original blue-channel tint is .88 on blades and .99
+            // on flower instances. Use it to avoid moving the flowers,
+            // without a new instance attribute or material draw.
+            if(bladeContact.z>0. && distanceXZ<1.17 && instanceColor.b<.94*instanceColor.g){
+              vec2 radial=root-bladeContact.xy;
+              float sole=max(0.,1.-dot(radial,radial)*bladeContact.w);
+              float load=sole*sole*bladeContact.z*position.y*position.y;
+              touch.xz+=radial*(.55*load);
+              touch.y+=.31*load;
+            }
+          #endif
+  `:'';
   const geometry=bladeGeometry(T);
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   material.name='Тонкие стебли';
-  material.customProgramCacheKey=()=> 'quiet-blades-3';
+  material.customProgramCacheKey=()=> tread?'quiet-blades-4':'quiet-blades-3';
   material.onBeforeCompile=shader=>{
     shader.uniforms.bladeTime=time;shader.uniforms.bladeRadius=radius;
     shader.uniforms.brushTrail=brush.uniform;
-    shader.vertexShader=brushVertex+'uniform float bladeTime, bladeRadius;\n'+shader.vertexShader.replace(
+    if(tread)shader.uniforms.bladeContact=tread.uniform;
+    shader.vertexShader=brushVertex+'uniform float bladeTime, bladeRadius;\n'+
+      (tread?'uniform vec4 bladeContact;\n':'')+shader.vertexShader.replace(
       '#include <begin_vertex>',`
       #include <begin_vertex>
       #ifdef USE_INSTANCING
@@ -100,6 +118,7 @@ export function makeBlades(ctx,parent,view,brush){
         transformed.xz+=vec2(dot(instanceMatrix[0].xz,breeze),dot(instanceMatrix[2].xz,breeze));
         if(distanceXZ<2.8 && position.y>0. && instanceMatrix[3].y<.15){
           vec3 touch=footPressure(root,min(1.,position.y*1.35));
+          ${soleGLSL}
           float s=instanceMatrix[1].y;
           vec2 offset=touch.xz*min(1.,s*1.92)/(s*s);
           transformed.xz+=vec2(dot(instanceMatrix[0].xz,offset),dot(instanceMatrix[2].xz,offset));
@@ -159,6 +178,7 @@ export function makeBlades(ctx,parent,view,brush){
     place(petals,px,y,pz,height,cs,sn,clamp(light*.83,.69,1.12));
   }
   function setQuality(q){
+    tread?.setQuality(q);
     high=q==='high';
     radius.value=q==='high'?6.2:q==='medium'?5.05:3.64;
     geometry.setDrawRange(0,geometry.userData.detailIndexCounts[q==='high'?2:q==='medium'?1:0]);
@@ -166,6 +186,7 @@ export function makeBlades(ctx,parent,view,brush){
     update(time.value,ctx.camera?.position||{x:0,z:32});
   }
   function update(t,pos){
+    tread?.update(t);
     time.value=t;
     if((pos.x-heldX)**2+(pos.z-heldZ)**2<.81&&(!view||view.revision===seenRevision))return;
     seenRevision=view?.revision??0;
@@ -204,6 +225,7 @@ export function makeBlades(ctx,parent,view,brush){
     mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true;
   }
   function dispose(){
+    tread?.dispose();
     for(const group of [grass,petals])if(group){
       const {mesh,cells}=group;
       cells.clear();parent.remove(mesh);mesh.geometry.dispose();mesh.dispose();
