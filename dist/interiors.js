@@ -39,7 +39,16 @@ const functions=`
   float ct(float tile, vec2 st) {
     vec2 a=vec2(mod(tile,4.),floor(tile*.25));
     vec2 tc = (a + fract(st)*.95833333 + .02083333)*.25;
-    return textureGrad(chapelAtlas,tc,dFdx(st)*.23958333,dFdy(st)*.23958333).r;
+    vec2 dx=dFdx(st)*.23958333,dy=dFdy(st)*.23958333;
+    // Some mobile and software drivers still estimate anisotropy from the
+    // folded coordinate. A derivative quad across the wrap must never see
+    // the neighbouring material in the smallest mip levels.
+    vec2 jump=max(abs(dFdx(tc)),abs(dFdy(tc)));
+    if(max(jump.x,jump.y)>.128){
+      float slope=max(dot(dx,dx),dot(dy,dy));
+      return textureLod(chapelAtlas,tc,clamp(.5*log2(max(1.e-10,slope))+10.5,0.,4.)).r;
+    }
+    return textureGrad(chapelAtlas,tc,dx,dy).r;
   }
   // Perturb the geometric normal by the world-space derivative of the
   // surface relief. Clamping the slope protects silhouettes and distant mips.
@@ -183,6 +192,17 @@ const surface=`
       albedo*=mix(vec3(1.),vec3(.7,.74,.51),damp*(1.-smoothstep(.41,.72,broad)));
       relief+=roomFine*(chipped*.0029-lost*.011);
     }
+    // Resolve the fine sand in mortar and the shorter grain at arm's
+    // length. Sample a second physical scale from the scalar atlas rather
+    // than sharpening the image. Let its own derivatives select the mip.
+    if(roomFine>.0&&(m==0.||m==1.||m==2.||m==3.||m==5.||m==7.||m==8.||m==9.||m==13.)){
+      float nearField=(1.-smoothstep(.59,3.8,distance(cameraPosition,p)))*roomFine;
+      bool plank=m==0.||m==3.;
+      vec2 fineUv=plank?st*vec2(4.173,3.07):wp*vec2(2.17,2.095);
+      float micro=ct(plank?0.:7.,fineUv+vec2(.174,.713))-(plank?.72:.69);
+      albedo*=1.+micro*nearField*(plank?.51:.796);
+      relief+=micro*nearField*(plank?.00081:.00097);
+    }
     vec3 N=roomFine>.0&&m<16.?reliefNormal(p,n,relief*roomFine):n;
     vec3 lc=normalize(vec3(34.,31.,-24.));
     float lambert=max(0.,dot(N,lc));
@@ -227,6 +247,15 @@ const surface=`
       if(m==1.||m==2.||m==9.){
         float drips=1.-smoothstep(.36,.72,streak+broad*.2);
         col*=mix(vec3(1.),vec3(.417,.445,.311),drips);
+        if(!chapel&&m==2.&&((p.x< -18.971&&n.x<-.8)||(p.z< -32.971&&n.z<-.8))){
+          bool west=p.x< -18.971&&n.x<-.8;
+          float vent=west?min(abs(p.z+22.67),abs(p.z+30.572)):abs(p.x+6.113);
+          float runoff=1.-smoothstep(.0,.44,abs(vent-(west?.354:.582)));
+          runoff*=1.-smoothstep(.89,1.281,p.y);
+          if(west)runoff=max(runoff,1.-smoothstep(.029,.428,abs(p.z+28.119)));
+          float stain=clamp(1.34-broad+(.67-streak)*.86,0.,1.);
+          col*=mix(vec3(1.),vec3(.261,.341,.226),runoff*stain);
+        }
       }
     } else if(chapel) {
       vec3 visibility=roomVisibility(p,true);
@@ -298,6 +327,12 @@ const surface=`
       ambient+=vec3(.19,.178,.133)*tea*(.231+.769*max(0.,dot(N,vec3(-.351,.481,-.806))));
       ambient+=vec3(.174,.166,.142)*lounge*(.14+.86*max(0.,dot(N,vec3(.855,.496,-.151))));
       vec3 direct=vec3(1.,.764,.426)*lux*(.03+lambert)*1.61;
+      // A slumped ivy mat shades the inner jamb below the broken lintel.
+      // Keep direct sunlight on the exposed splinters and glass.
+      if(m==8.&&n.z>.75&&p.z< -28.842&&p.z> -29.03){
+        float creeper=(1.-smoothstep(.0,.872,abs(p.x+11.284)))*smoothstep(.21,1.57,p.y);
+        ambient*=1.-.714*creeper;
+      }
       col=albedo*(ambient*visibility.z+direct);
       if(m==3.&&n.y>.9&&p.z< -27.82){
         float age=smoothstep(.03,1.,(-p.z-28.28)*.47-.724+streak);
@@ -1409,7 +1444,9 @@ function chapelShell(api){
       box(x,1.66,z-.355*d,.524,.179,.578,0x784c2d);
       box(x,7.26,z-.308*d,.52,.248,.588,0x805930);
       beam([x,5.99,z-.45*d],[x,9.17,z-3.05*d],.221,.31,TRIM);
-      block(x-.448,x+.448,z+.767*d,z+.034*d);
+      // A projecting cap sits a handspan inside the exterior post.
+      // Cover its return as well, even in the widest photo framing.
+      block(x-.448,x+.448,z+.767*d,z-.034*d);
       block(x-.222,x+.222,z-.585*d,z);
       shadow(x,.149,z-.334*d,.612,.588,.72);
     }
@@ -1934,7 +1971,7 @@ function chapelContents(api){
   shadow(17.803,.149,-5.247,1.346,1.074,.44);
   sanctuary(api);
   layer('Chapel · altar, candles and book',1);
-  // Worn altar, its missing cloth curled at the front.
+  // Worn altar with a frayed linen runner.
   box(25,.869,-12,1.166,.186,3.138,0x83573a);
   box(25,.702,-12,1.015,.204,2.976,TRIM);
   box(25,.506,-12,.266,.573,2.552,0x593625);
@@ -2072,12 +2109,91 @@ function wetAtrium(api){
   }
 }
 
+// Service passage, away from the principal alley. Sloping louvers sit in
+// bevelled steel surrounds; the old downpipe returns to the masonry base.
+function serviceCourt(api,W,N){
+  const {face,box,rod,beam,software}=api;
+  for(const [w,u,y,width] of [[W,-22.67,1.076,.838],[W,-30.572,1.196,.966],[N,-6.113,1.112,1.253]]){
+    const P=(x,h,d)=>w.P(u+x,y+h,-.21-d);
+    const half=width*.5,ht=.236;
+    // Keep an apparent depth behind the slats, even on the compact renderer.
+    const quad=(a,b,c,d,tint,m=METAL)=>{
+      if(w===W)face(a,b,c,d,tint,m);else face(d,c,b,a,tint,m);
+    };
+    const rim=[[-half,-ht],[half,-ht],[half,ht],[-half,ht]];
+    quad(...rim.map(([x,h])=>P(x,h,.007)),0x211c18);
+    for(let i=0;i<4;i++){
+      const a=rim[i],b=rim[(i+1)%4];
+      const edge=([x,h],inset,depth)=>P(x-Math.sign(x)*inset,h-Math.sign(h)*inset,depth);
+      quad(edge(a,0,.002),edge(b,0,.002),edge(b,.028,.052),edge(a,.028,.052),0x6a4833);
+      quad(edge(a,.028,.052),edge(b,.028,.052),edge(b,.063,.052),edge(a,.063,.052),0x80654c);
+      if(!software){
+        quad(edge(a,.063,.052),edge(b,.063,.052),edge(b,.063,.008),edge(a,.063,.008),0x433226);
+        rod(edge(a,.049,.049),edge(a,.049,.06),.011,.009,0x48392c,METAL,6);
+      }
+    }
+    const l=.058-half,r=-l;
+    for(let j=0;j<6;j++){
+      const v=-.138+j*.056;
+      const bent=(u===-22.67&&j===3)||(u===-6.113&&j===1);
+      const h=bent?.016:.033;
+      quad(P(l,v-h,.055),P(r,v-.032,.05),P(r,v+.026,.016),P(l,v+.026,.02),j===1?0x49392e:0x5d5547);
+      if(!software)quad(P(l,v-h-.007,.053),P(r,v-.039,.049),P(r,v-.032,.05),P(l,v-h,.055),0x805337);
+    }
+    w.rect(u-half-.076,u+half+.076,y+.23,y+.326,.151,0x847361,STONE,-.244);
+    if(!software)w.rect(u-half-.094,u+half+.094,y+.322,y+.357,.201,0xa08c71,STONE,-.236);
+  }
+  for(const [a,b] of [[-18.581,-16.611],[-8.191,-4.417]]){
+    N.rect(a,b,.099,.411,.19,0x776b56,MASON,-.214);
+    N.rect(a-.017,b+.017,4.594,4.799,.177,0x948266,STONE,-.196);
+    if(!software){
+      N.rect(a-.016,b+.016,.401,.497,.236,0x81735d,STONE,-.205);
+      N.rect(a-.047,b+.047,4.752,4.848,.209,0x615548,METAL,-.212);
+    }
+  }
+  const gutter=(y,r=.076)=>[-19-r,y,-28.119];
+  rod(gutter(.622),gutter(4.761),.054,.058,0x5b4739,METAL,9,false);
+  for(const y of [.757,2.104,3.876]){
+    rod(gutter(y-.037),gutter(y+.037),.067,.064,0x675a49,METAL,8,false);
+    if(!software)box(-19.032,y,-28.119,.067,.094,.218,0x5b4b42,METAL);
+  }
+  rod(gutter(.721),gutter(.538,.112),.058,.061,0x4c4237,METAL,8,false);
+  if(!software){
+    rod(gutter(.538,.112),gutter(.544,.112),.057,.059,0x1e1b19,PLAIN,9);
+    for(const z of [-28.462,-27.764]){
+      box(-19.022,.543,z,.121,.055,.483,0x948262,STONE);
+    }
+  }
+
+  // A dented service cabinet with a bent conduit, tucked against the wall.
+  box(-19.048,1.63,-25.155,.117,.591,.438,0x57524a,METAL);
+  box(-19.104,1.622,-25.155,.026,.55,.402,0x59645b,METAL);
+  box(-19.1285,1.602,-25.003,.042,.093,.028,0x3f3932,METAL);
+  const a=[-19.062,1.91,-25.173],b=[-19.062,3.445,-25.173],c=[-19.062,3.713,-25.476],d=[-19.062,3.713,-28.122];
+  for(const [p,q] of [[a,b],[b,c],[c,d]])rod(p,q,.021,.021,0x5a4735,METAL,7,false);
+  if(!software){
+    for(const y of [2.242,3.221])box(-19.046,y,-25.173,.093,.049,.129,0x5a4438,METAL);
+    for(const z of [-25.685,-27.372])box(-19.047,3.713,z,.094,.112,.049,0x574439,METAL);
+    box(-19.062,1.929,-25.155,.164,.029,.497,0x645346,METAL);
+    for(const y of [1.451,1.78])rod([-19.113,y-.052,-25.352],[-19.113,y+.052,-25.352],.015,.016,0x4d3827,METAL,7);
+    for(let i=0;i<4;i++){
+      const y=1.392+i*.027;
+      beam([-19.12,y,-25.304],[-19.12,y,-25.031],.009,.013,0x322c25,METAL);
+    }
+    for(const y of [1.374,1.86])for(const z of [-25.327,-24.981]){
+      rod([-19.113,y,z],[-19.123,y,z],.007,.009,0x67452b,METAL,6);
+    }
+  }
+}
+
 function abandonedShell(api){
   const {layer,box,rod,beam,face,block,shadow,halo,shaft,rand,ivy,grass,prism,cloth,strand,pick}=api;
   layer('House · collapsed ground floor');
   // South entrance from the alley, east entrance from the crossing, a two-stage
   // northern breach into the park. The exposed atrium has no opaque back wall.
-  block(-19,-18.57,-33,-19);
+  // Allow for the thin frame, the switch box on the other side of the
+  // wall, and the corner of the near plane at a 104 degree photo FOV.
+  block(-19.032,-18.497,-33,-19);
   block(-19,-14.8,-19.42,-19);
   block(-11.2,-4,-19.42,-19);
   block(-4.42,-3.93,-22,-19);block(-4.42,-3.93,-33,-26);
@@ -2104,6 +2220,7 @@ function abandonedShell(api){
   E.rect(-26,-22,3.52,4.76,.42,brick,BRICK);
   N.rect(-18.58,-16.6,0,4.76,.42,0x877661,BRICK);
   N.rect(-8.2,-4.42,0,4.76,.42,0x83745a,BRICK);
+  serviceCourt(api,W,N);
   // Deep, plaster-lined returns. The split between masonry and wallpaper is
   // modeled as a thin inner skin so the street facade reads as damp brick.
   for(const [w,side,lo,hi] of [[W,1,-32.55,-19.43],[E,-1,-32.55,-26],[E,-1,-22,-19.43],[S,-1,-18.58,-14.8],[S,-1,-11.2,-4.42]]){
@@ -2255,8 +2372,11 @@ function abandonedShell(api){
       w.rect(x-.098,x+.098,H+.016,H+.302,.291,0xc0ad8e,STONE,.251*sign);
       for(const k of [-1,1]){
         const mid=x+k*wide*.5;
-        w.rect(mid-wide*.444,mid+wide*.444,y+.082,H-.064,.026,
-          pick([0x505751,0x736c5c,0x596165,0x4e524b,0x333632]),DUSK,.291*sign);
+        const tint=pick([0x505751,0x736c5c,0x596165,0x4e524b,0x333632]);
+        const lo=mid-wide*.444,hi=mid+wide*.444;
+        // The frame hides all but the outward face of the upper glass.
+        if(api.software)w.sheet([lo,y+.082],[hi,y+.082],[hi,H-.064],[lo,H-.064],tint,DUSK,.304*sign);
+        else w.rect(lo,hi,y+.082,H-.064,.026,tint,DUSK,.291*sign);
       }
       for(const t of [a,x,b])w.rect(t-.046,t+.046,y,H,.119,0x70634f,TIMBER,.279*sign);
       w.rect(a,b,y+1.12,y+1.244,.094,0x786952,TIMBER,.296*sign);
@@ -2307,7 +2427,7 @@ function abandonedShell(api){
   ivy(-8.26,8.877,-29.557,0,-1,4.922,4.72,.87);
   ivy(-14.927,4.486,-28.835,0,1,1.355,3.766,.97);
   ivy(-13.46,4.479,-28.849,0,1,2.761,.971,.94);
-  ivy(-11.381,4.532,-28.825,0,1,.846,3.124,1.38);
+  ivy(-11.397,4.532,-28.825,0,1,.985,3.356,1.38);
   ivy(-10.767,4.156,-28.754,0,1,.636,2.694,.85);
   ivy(-8.092,4.509,-28.864,0,1,.776,1.421,.75);
   ivy(-18.477,4.593,-31.825,1,0,2.665,4.472,1);
@@ -2328,11 +2448,11 @@ function abandonedShell(api){
   grass(-17.449,-18.447,2.329,.915,.569,.941,.033);
   // Taller green shoulders behind the aperture: a clear gap between them
   // leads to the park. The old vine has rooted in the edge of the parlour.
-  api.bush(-11.619,-31.509,.841,1.153,1.04);
+  api.bush(-11.619,-31.509,.966,1.403,1.04);
   api.bush(-11.286,-32.065,.884,1.971,.951);
-  api.bush(-11.667,-30.446,.607,.771,1.12);
-  api.bush(-14.681,-31.305,.815,1.045,.93);
-  api.bush(-15.409,-30.029,.909,1.439,.96);
+  api.bush(-11.667,-30.446,.697,.854,1.12);
+  api.bush(-14.681,-31.305,.965,1.51,.97);
+  api.bush(-15.409,-30.029,.997,1.623,.96);
   api.bush(-11.213,-28.511,.413,.665,1.07);
   api.bush(-4.986,-26.886,.437,.75,.91);
   grass(-11.297,-31.367,1.826,2.658,.476,.811);
@@ -2912,7 +3032,7 @@ function abandonedContents(api){
   const left=[-10.682,4.134,-28.474],right=[-4.604,4.109,-28.427];
   for(const p of [left,right])beam(add(p,[0,0,-.53]),p,.046,.054,0x614f37,BRASS);
   const cable=strand(left,right,18,.498,.021);
-  cloth([-7.639,3.694,-28.48],[.916,0,.028],1.223,.118,4.154,0x8b7b68,.594,cable);
+  cloth([-7.91,3.694,-28.48],[.916,0,.028],1.287,.118,4.154,0x8b7b68,.594,cable);
   cloth([-5.448,3.912,-28.43],[.38,0,0],1.785,.082,3.624,0x594434,.234,cable);
   strand([-6.682,4.359,-22.762],[-4.67,3.373,-21.909],11,1.793,.018);
   strand([-15.181,4.468,-22.769],[-17.879,3.23,-21.086],11,.316,.012);
@@ -2949,7 +3069,7 @@ function abandonedContents(api){
   rod(lamp,add(lamp,[0,.087,0]),.286,.206,0x5c422c,BRASS,10);
   rod(lamp,head,.026,.027,0x8d734d,BRASS,8);
   rod(add(head,[0,-.243,0]),add(head,[0,.199,0]),.347,.191,0xb39d71,FABRIC,12,false);
-  block(-17.55,-17.06,-21.567,-21.034,false);
+  block(-17.619,-17.06,-21.611,-21.034,false);
   shadow(-17.302,.152,-21.282,.47,.517,.781);
   for(const [x,z,r,d,n,h] of [[-13.715,-28.182,1.374,1.021,57,.95],[-6.019,-27.741,1.348,1.106,48,1.05],[-8.018,-24.284,2.682,1.721,46,.809],[-16.29,-22.256,1.269,1.867,30,.94],[-6.856,-22.161,1.558,1.408,33,.79],[-13.482,-30.574,2.145,1.566,47,1.149]]){
     fragments(x,.153,z,r,d,n,h);
@@ -3088,9 +3208,25 @@ export function buildInteriors(ctx) {
   room('chapel',339612,chapelShell,chapelContents,6,30,-20,-4);
   room('home',910128,abandonedShell,abandonedContents,-19,-4,-33,-19);
   if(!software){
-    const baked=bakeRoomShadows(T,rooms,ctx.quality==='low'?256:ctx.mobile?384:512,true);
-    surface.userData.roomShadow.value=baked;
-    surface.addEventListener('dispose',()=>baked.dispose());
+    // A user can change quality in the pause menu without restarting.
+    // Replace the texture, not the uniform: both rooms already share it.
+    const {roomShadow,roomFine}=surface.userData;
+    function setQuality(q){
+      roomFine.value=q==='low'?0:q==='medium'?.67:1;
+      const span=q==='low'?256:ctx.mobile?384:512;
+      const old=roomShadow.value;
+      if(old?.image.height===span)return;
+      roomShadow.value=bakeRoomShadows(T,rooms,span,true);
+      old?.dispose();
+    }
+    setQuality(ctx.quality);
+    ctx.onQuality?.push(setQuality);
+    surface.addEventListener('dispose',()=>{
+      const index=ctx.onQuality?.indexOf(setQuality)??-1;
+      if(index>=0)ctx.onQuality.splice(index,1);
+      roomShadow.value?.dispose();
+      roomShadow.value=null;
+    });
   }
   for(const [id,x,y,z,label] of [['chapel',25,1.14,-12,'Рассмотреть журавлика'],['home',-8.4,1.07,-28.3,'Прочитать открытку']]) {
     ctx.interactables.push({id,x,y,z,label,radius:2.65,action:()=>ctx.collect?.(id)});

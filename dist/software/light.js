@@ -83,7 +83,27 @@ function shimmer(c,gain) {
  */
 const angles=new Float32Array(16385);
 for(let i=0;i<=16384;i++)angles[i]=Math.atan(i/16384)*INVERSE_TAU;
-function reflectWater(mat,sky,rx,ry,rz,x,z,deep,probe,coverage,t,field,pixel) {
+// Premultiplied response is unnecessary for opaque RGB probes. The
+// coefficients sum to 256, so red and blue cannot overflow their lanes.
+function blendPair(a,b,t){
+  const u=256-t;
+  const rb=(a&0xff00ff)*u+(b&0xff00ff)*t+0x800080;
+  const g=(a&0x00ff00)*u+(b&0x00ff00)*t+0x8000;
+  return (rb>>>8&0xff00ff)|(g>>>8&0x00ff00);
+}
+// Wrap only around the azimuth. Each cross-street reflection has its
+// own row, so a filter tap at its lower edge must not reach another sky.
+function filterProbe(map,u,row,probe){
+  const first=probe?(probe-1)*(map.h>>3):0;
+  const last=probe?first+Math.max(0,(map.h>>3)-1):map.hm;
+  const s=u-.5,t=Math.max(first,Math.min(last,row-.5));
+  const x=Math.floor(s),y=t|0,v=((t-y)*256+.5)|0,h=((s-x)*256+.5)|0;
+  const x0=x&map.wm,x1=(x+1)&map.wm,y0=y*map.w,y1=Math.min(last,y+1)*map.w;
+  const data=map.data;
+  return blendPair(blendPair(data[x0+y0],data[x1+y0],h),
+    blendPair(data[x0+y1],data[x1+y1],h),v);
+}
+function reflectWater(mat,sky,rx,ry,rz,x,z,deep,probe,coverage,t,field,pixel,still) {
   const wave=deep?.0059:.00155;
   let nx=wave*(sin(x*6.17+z*12.1+t*.73)+sin(x*18.2+z*3.5+t*1.04)+sin(z*52.7+t*.39));
   let nz=wave*(cos(z*18.9-x*17.3+t*.87)+sin(x*9.39+z*12.3-t*1.04));
@@ -123,7 +143,8 @@ function reflectWater(mat,sky,rx,ry,rz,x,z,deep,probe,coverage,t,field,pixel) {
     const xz=Math.sqrt(rx*rx+rz*rz);
     const v=ry<=0?1:ry>xz?4*angles[(16384*xz/ry+.5)|0]:1-4*angles[(16384*ry/xz+.5)|0];
     const row=(block?(probe-1+Math.max(.019,Math.min(.981,v)))*.125:v)*map.h;
-    env=map.data[Math.min(map.hm,row|0)*map.w+((u|0)&map.wm)];
+    env=still||map.w<=256?filterProbe(map,u,row,block?probe:0):
+      map.data[Math.min(map.hm,row|0)*map.w+((u|0)&map.wm)];
   }else env=skyAt(sky,rx,ry,rz);
   const bank=mat?.bank,repeatSize=deep?5.7:6.25;
   const bed=bank?repeat(bank,x/repeatSize,z/repeatSize):0x817d76;
@@ -133,10 +154,14 @@ function reflectWater(mat,sky,rx,ry,rz,x,z,deep,probe,coverage,t,field,pixel) {
   const edge=ease((coverage+(.85-coverage*.74)*((grain-.214)*2.36+(fleck-.208)*2.14)-.058)/.942);
   const fresnel=clamp(1+dot);
   const dust=deep?1:Math.max(.63,Math.min(1,.839+.68*(grain-.213)+.36*(fleck-.223)));
-  const f0=deep?.28:.34;
+  // A near-vertical look reveals the road under a thin film of water.
+  // Looking down the street still favours the reflected façades.
+  const shallow=deep?0:1-ease((fresnel-.008)/.516);
+  const f0=deep?.28:.34-.203*shallow;
   const reflect=dust*(f0+(.8-f0)*fresnel*fresnel)*edge;
-  const silt=edge-reflect;
-  const w=(deep?.65:.71)*(1-edge);
+  const bedLight=(edge-reflect)*.71*shallow;
+  const silt=edge-reflect-bedLight;
+  const w=(deep?.65:.71)*(1-edge+1.16*bedLight);
   const skyLight=deep?reflect:reflect*1.17;
   const red=(bed&255)*w+silt*((deep?45:68)+(sediment&255)*.14)+(env&255)*skyLight*.98;
   const green=((bed>>>8)&255)*w*(deep?1.06:.96)+silt*((deep?56:65)+((sediment>>>8)&255)*.14)+((env>>>8)&255)*skyLight;
@@ -285,7 +310,7 @@ export function finishLight(f,ctx,exposure) {
       const radial=rx*rx+ry*ry+rz*rz;
       if(kind===TILE.water||kind===TILE.pond){
         const deep=kind===TILE.pond;
-        const reflection=reflectWater(deep?pond:water,sky,rx,ry,rz,X,Z,deep,role[k]>>4,r/255,elapsed,deep?wakes:drops,d/f.fx);
+        const reflection=reflectWater(deep?pond:water,sky,rx,ry,rz,X,Z,deep,role[k]>>4,r/255,elapsed,deep?wakes:drops,d/f.fx,f.still);
         r=reflection&255;g=(reflection>>>8)&255;b=(reflection>>>16)&255;
       } else if(kind===TILE.floor) {
         const gain=floorGain(f.floors,X,Z);
@@ -294,6 +319,20 @@ export function finishLight(f,ctx,exposure) {
         const amount=shadeAt(shadows,X,Y,Z);
         const shade=amount*(kind===TILE.foliage?.39:.43);
         r*=1-shade;g*=1-shade*.94;b*=1-shade*.78;
+      }
+      if(kind===TILE.shore||kind===TILE.slick){
+        // The narrow join between liquid and ground slopes 3 mm toward
+        // the dry side. At the high edge use the same unlit bed as the
+        // water to avoid an angular outline in shadow and at close range.
+        const deep=kind===TILE.shore,bank=(deep?pond:water)?.bank;
+        const f=ease((Y-(deep?.00912:.01512))/.00279);
+        if(bank&&f>0){
+          const size=deep?5.7:6.25,bed=repeat(bank,X/size,Z/size);
+          const light=deep?.65:.71;
+          r+=((bed&255)*light-r)*f;
+          g+=((bed>>>8&255)*light*(deep?1.06:.96)-g)*f;
+          b+=((bed>>>16&255)*light*(deep?.81:.91)-b)*f;
+        }
       }
       if(kind===TILE.glass) {
         const rim=.16+Math.min(.18,Math.max(0,ry)*.44);

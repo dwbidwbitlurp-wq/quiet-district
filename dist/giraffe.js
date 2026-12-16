@@ -201,9 +201,13 @@ export function buildGiraffe(ctx) {
     // Anticipate one short stride so the muzzle stays off the near plane
     // when the player walks or runs towards the animal during the bow.
     const near=smooth(1.37,3.21,range-min(.94,.19*approachSpeed));
-    const bow= request*(.47+.53*near);
+    const behind=smooth(2.03,2.78,abs(facing));
+    const bow=request*(.47+.53*near)*(1-.575*behind);
     alert=toward(alert,peep,3.25,step);
-    const swivel=clamp(facing,-2.16,2.16);
+    // Visitors arriving beside the rump cannot see the front of the neck.
+    // Keep the feet planted and turn the muzzle back over the nearer shoulder.
+    const glanceBack=.89*request*behind;
+    const swivel=clamp(facing*(1+.11*behind*request),-2.16-glanceBack,2.16+glanceBack);
     // A passing scent lifts the nose into the bright gap above the meadow.
     // Yield to a close approach without interrupting the player's camera.
     const calm=ctx.settings?.motion!==false&&!active&&ctx.mode==='play';
@@ -215,10 +219,11 @@ export function buildGiraffe(ctx) {
     const browse=Math.pow(.5+.5*cos(.245*t+2.17),17)*(1-alert)*(1-reach);
     const quiet=ctx.settings?.motion===false?.53:1;
     const breathing=quiet*(.78*sin(t*1.72)+.22*sin(t*2.83+.18));
-    const yawTarget=turnTarget*(.37*alert+request*(1.12-.32*alert));
+    const yawTarget=turnTarget*(.37*alert+request*(1.12-.32*alert+.055*behind));
     const leanTarget=.026+.126*alert+.26*browse*quiet-.053*reach
       +bow*(1.72+.055*sin(t*2.12))+.023*quiet*sin(.84*t+.42);
-    const turnStep=toward(turn,clamp(yawTarget,-1.54,1.54),active?3.5:2.35,step);
+    const limit=1.54+.187*request*behind;
+    const turnStep=toward(turn,clamp(yawTarget,-limit,limit),active?3.5:2.35,step);
     turn+=clamp(turnStep-turn,-1.49*step,1.49*step);
     tilt=toward(tilt,leanTarget,active?5.4:2.25,step);
     // A mild three-quarter turn shows the nearer eye instead of pointing
@@ -228,13 +233,13 @@ export function buildGiraffe(ctx) {
     const offer=(.452+.33*close)*(.75+.25*smooth(.28,.92,abs(facing)))*
       (1-smooth(1.52,2.24,abs(facing)));
     const lookTarget=swivel*(.72*alert+request*(1-.66*alert))+offer*request;
-    const lookStep=toward(gaze,clamp(lookTarget,-2.14,2.16),active?4.8:3.25,step);
+    const lookStep=toward(gaze,clamp(lookTarget,-2.14-glanceBack,2.16+glanceBack),active?4.8:3.25,step);
     gaze+=clamp(lookStep-gaze,-2.14*step,2.14*step);
     twist=turn+.048*sin(t*.71)*quiet;breath=breathing;
     neckMotion(tilt,twist,breathing);
     const glance=.103*quiet*sin(.47*t+.76)+.03*sin(t*1.11);
     const nod=-.065+quiet*(.045*sin(.75*t)+.014*sin(t*1.74))+.2*alert+.22*browse
-      +(.31+.285*close)*request-(.735+.034*sin(2.67*t))*reach;
+      +(.31+.285*close+.172*behind)*request-(.735+.034*sin(2.67*t))*reach;
     skull.rotation.set(.049*quiet*sin(.69*t+.82)-.04*request+.041*reach,
       gaze+glance*(1-.7*request)+.016*reach,nod,'YZX');
     if(distant?.mesh.visible)distant.pose(tilt,twist,breath,skull,t);

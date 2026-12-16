@@ -65,13 +65,14 @@ test('both clues can be inspected on their support, never through the partition'
 
 // All architectural meshes are in world metres. Clip each triangle edge to
 // the torso and full crouch-to-run head envelope and test every 9 cm. A point on a solid
-// face must be unreachable even after reserving 9 cm for the near frustum.
+// face must stay out of the near frustum. Its farthest corner is 15.3 cm
+// from the eye at photo FOV 104 degrees on a 21:9 display.
 // Transparent light shafts, floor shadows and halos intentionally have no tile.
 function auditEyes(mesh,ctx){
   const geo=mesh.geometry;
   if(!geo?.attributes.roomTile)return 0;
   const p=geo.attributes.position.array,k=geo.index.array;
-  const low=.46,high=1.92;
+  const low=.46,high=1.946;
   let tested=0;
   for(let i=0;i<k.length;i+=3){
     const a=k[i]*3,b=k[i+1]*3,c=k[i+2]*3;
@@ -89,7 +90,8 @@ function auditEyes(mesh,ctx){
         const w=lo+(hi-lo)*j/n;
         const x=p[from]+w*dx,z=p[from+2]+w*dz;
         tested++;
-        if(isFree(x,z,ctx,PLAYER_RADIUS-.09)){
+        const margin=p[from+1]+w*dy >= .901 ? .153 : .09;
+        if(isFree(x,z,ctx,PLAYER_RADIUS-margin)){
           assert.fail(mesh.name+' intersects the camera near '+[x,p[from+1]+w*dy,z].join(', '));
         }
       }
@@ -679,4 +681,35 @@ test('the linen runner is continuous over the front arris and the carved aisle s
       for(const y of [.418,.942])assert.equal(read(7.378,y,z,1,0,0,14.381).length,0);
     }
   }
+});
+test('quality changes resize the shared room shadow and release the old allocation',()=>{
+  const rig=build(false,{quality:'low',onQuality:[]});
+  const material=rig.rooms[0].children.find(o=>o.geometry?.attributes.roomTile).material;
+  const uniform=material.userData.roomShadow, callbacks=rig.ctx.onQuality;
+  assert.equal(callbacks.length,1);
+  assert.equal(uniform.value.image.height,256);
+  const watch=texture=>texture.addEventListener('dispose',()=>{released++;});
+  let released=0;
+  watch(uniform.value);
+  for(const [q,span,fine,count] of [['high',512,1,1],['medium',512,.67,1],['low',256,0,2],
+                                   ['low',256,0,2],['high',512,1,3],['low',256,0,4]]){
+    const was=uniform.value;
+    rig.ctx.quality=q;
+    for(const apply of callbacks)apply(q);
+    assert.equal(uniform.value.image.height,span);
+    assert.equal(material.userData.roomFine.value,fine);
+    assert.equal(released,count);
+    if(was!==uniform.value)watch(uniform.value);
+  }
+  material.dispose();
+  assert.equal(callbacks.length,0);
+  assert.equal(uniform.value,null);
+  assert.equal(released,5);
+});
+test('climbing ivy shades the jamb but not the sill, glass or exterior reveal',()=>{
+  const lux=(tile,y,z=-28.978,nz=1)=>roomShade(tile,-11.284,y,z,0,0,nz,1,1,1,{}).r;
+  assert.ok(lux(8,2.1)<.47*lux(1,2.1));
+  assert.equal(lux(8,.19),lux(1,.19));
+  assert.equal(lux(8,2.1,-29.406,-1),lux(1,2.1,-29.406,-1));
+  assert.ok(lux(18,2.1)>lux(1,2.1)*6);
 });

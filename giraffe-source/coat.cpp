@@ -162,6 +162,15 @@ struct Coat {
             color=mix(color,V{208,159,104},skull*.76f);
             color=mix(color,V{226,199,160},chin*.65f);
             color=color*(1.f-.08f*skull);
+            // The softer, sun-faded guard hairs beside the crest are honey
+            // brown. The pattern wraps both sides of the neck, independent of
+            // viewing angle. Pigment only: the scene still casts the shadows.
+            float collar=smooth(2.20f,2.91f,y)*(1.f-smooth(4.18f,4.52f,y));
+            float tips=smooth(-.12f,.86f,.91f*n.x+.39f*n.y+.057f*rough+.123f*fur)*collar;
+            float throat=smooth(-.21f,-.89f,n.x-.066f*rough)*collar;
+            color=color*(1.f-.037f*throat);
+            color=mix(color,V{243,180,111},tips*(.091f+.277f*dark));
+            color=color*(1.f+.071f*tips);
             // Darker hairs grow where the mane comes out of the skin.
             float spine=smooth(.063f,.012f,z)*smooth(2.82f,3.02f,y)*smooth(.58f,.96f,n.x);
             color=mix(color,V{75,40,22},spine*.82f);
@@ -241,4 +250,3 @@ int main(int argc,char **argv){
         Coat animal(argv[i]);animal.rasterize();animal.bake();
     }
 }
-

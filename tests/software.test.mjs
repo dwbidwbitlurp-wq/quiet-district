@@ -222,6 +222,56 @@ test('each puddle selects its own panorama row without bleeding across atlas bou
     else {assert.ok(g>prevG+5);prevG=g;}
   }
 });
+test('a wet margin reaches the unlit bed exactly before fading into shadowed road or soil',()=>{
+  const f=frame(1,1),camera=new T.PerspectiveCamera(54,1,.05,480);
+  f.water=f.pond={bank:texture(8,8,0xff544b42),reflection:texture(8,8,0xffffffff)};
+  const shot=(height,role)=>{
+    camera.position.set(1,height,24);cameraFrame(f,camera,0,1,{});
+    f.pixels[0]=role===TILE.pond||role===TILE.water?0xff000000:0xffcfbfa8;
+    f.depth[0]=10;f.role[0]=role;
+    finishLight(f,{scene:{},settings:{motion:false}},1.15);
+    return f.pixels[0];
+  };
+  for(const [liquid,solid,y] of [[TILE.water,TILE.slick,.018],[TILE.pond,TILE.shore,.012]]){
+    const bed=shot(y,liquid),damp=shot(y,solid);
+    assert.equal(bed,damp,'hard outline at the waterline');
+    let red=bed&255;
+    for(let i=1;i<=30;i++){
+      const current=shot(y-i*.0001,solid)&255;
+      assert.ok(current>=red&&current-red<=8);
+      red=current;
+    }
+    assert.ok(red>148);
+  }
+});
+
+test('photo reflections wrap through the rear seam and keep narrow probe edges smooth',()=>{
+  const f=frame(1,1),camera=new T.PerspectiveCamera(55,1,.05,480);
+  const map=texture(512,32,0xffffffff);
+  for(let y=0;y<map.h;y++)map.data.fill(0xff000000,y*map.w,y*map.w+map.w/2);
+  f.water={reflection:map};
+  const shot=(turn,still)=>{
+    const p=PUDDLES[0];
+    camera.position.set(p.x,1.64,p.z-3);camera.rotation.set(-.37,Math.PI+turn,0,'YXZ');
+    cameraFrame(f,camera,1,1,{});f.still=still;
+    f.pixels[0]=0xffffffff;f.depth[0]=1/3;f.role[0]=TILE.water;
+    finishLight(f,{scene:{},settings:{motion:false}},1.15);
+    return f.pixels[0]&255;
+  };
+  let largest=0,unfiltered=0;
+  let previous,instant;
+  for(let i=-50;i<=50;i++){
+    const current=shot(i*.0004,true),motion=shot(i*.0004,false);
+    if(i> -50){
+      largest=Math.max(largest,Math.abs(current-previous));
+      unfiltered=Math.max(unfiltered,Math.abs(motion-instant));
+    }
+    previous=current;instant=motion;
+  }
+  assert.ok(largest>0&&largest<14);
+  assert.ok(unfiltered>70);
+});
+
 test('software quality and photo caps are physically distinct and independent of CSS canvas size',()=>{
   const canvas={style:{},getContext(type){
     assert.equal(type,'2d');return {createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData(){}};

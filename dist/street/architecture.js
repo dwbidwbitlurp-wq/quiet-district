@@ -263,7 +263,8 @@ function mainEast(b,r){
     }
     b.box('stone',0x9d927d,0,4.19,.114,14.03,.236,.34);
     downpipe(b,-6.49,4.29);
-    b.ivy(4.44,4.44,.307,3.234,4.31,0,1,1.15);
+    // Let the leaves hug the shutter; this narrow sidewalk is a through route.
+    b.ivy(4.44,4.44,.097,3.234,4.31,0,1,1.15);
   });
   b.at(19.5,0,14.875,0,()=>{
     const h=4.277;

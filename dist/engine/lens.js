@@ -117,10 +117,15 @@ vec3 softenEdge(vec3 c){
   float high=max(cy,max(max(yl,yr),max(yt,yb)));
   float low=min(cy,min(min(yl,yr),min(yt,yb)));
   float contrast=max(high-low,.001);
-  float alias=abs((yl+yr+yt+yb)*.25-cy)/contrast;
   vec3 avg=(l+r+t+b)*.25;
+  float delta=(cy-metric(avg))/contrast;
   float grade=(abs(yl-yr)+abs(yt-yb))/contrast;
-  float amount=smoothstep(.025,.166,contrast)*smoothstep(.07,.39,alias)*clamp(.75-.22*grade,.304,.712);
+  // A diagonal silhouette crosses both axes at once. Estimate its partial
+  // coverage without turning a single bright wire into a band of colour.
+  float area=mix(0.12,0.466,smoothstep(.014,0.13,contrast));
+  area+=0.069*smoothstep(.88,1.88,grade);
+  area+=0.068*clamp(delta*3.5,-1.,1.)*smoothstep(.19,.57,contrast);
+  float amount=area*smoothstep(0.024,0.33,abs(delta));
   // Approximate the shoulder of the following tone map so a pale gap
   // between two leaves does not light the rest of the canopy.
   amount*=clamp((cy+.5)/(metric(avg)+.5),.44,1.33);

@@ -94,7 +94,11 @@ export function roomShade(tile,x,y,z,nx,ny,nz,r,g,b,out,floorLight=null){
     const side=1-smooth(.24,4.98,Math.hypot(x+4.3,z+24));
     const rear=smooth(28.8,31.7,-z);
     const portico=1-smooth(0,3.56,Math.hypot(x+13,z+19.33));
-    const ambient=(.052+.043*(door+side+portico)+.29*rear)*(.51+.79*upper)*(ceiling?.56:1);
+    let ambient=(.052+.043*(door+side+portico)+.29*rear)*(.51+.79*upper)*(ceiling?.56:1);
+    // The hanging ivy shades the plaster, not the broken outer edge.
+    if(tile===8&&nz>.75&&z< -28.842&&z> -29.03){
+      ambient*=1-.714*(1-smooth(0,.872,Math.abs(x+11.284)))*smooth(.21,1.57,y);
+    }
     const direct=ceiling?0:homeSun(x,y,z)*(.013+lam)*1.71*(field?.direct??1);
     R=r*mat*(ambient+direct);
     G=g*mat*(ambient*.9+direct*.764);

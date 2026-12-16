@@ -327,17 +327,20 @@ export function paintMeadow(ctx,leaves,blades){
   function gladeEdge(){
     // The light between the trunks catches the tips of long meadow grass.
     // The roots sit in the same shade as the low hedge behind them.
+    // The stalks fan out, with shorter fern fronds and nettles between them.
     const pool=random(0xd5219b22);
     for(let i=0;i<22;i++){
       const u=(i+pool())/22;
-      const x=6.37+.54*u,z=-39.99+.19*(pool()-.5);
+      const x=6.14+.79*u,z=-39.99+.19*(pool()-.5);
       const flower=i===10||i===5;
-      const h=(flower?1.46:1.96)+.082*pool()-.35*(u-.49)**2;
+      const turf=flower?P.daisies:i%5===0?P.nettles:i%4===0?P.fern:i%7===0?P.sedge:P.meadow;
+      const base=flower?1.52:turf===P.nettles?1.48:turf===P.fern?1.68:1.955;
+      const h=base+.082*pool()-.35*(u-.49)**2;
       const lum=(1.68+.54*pool())*(1.-.88*smooth(.65,1,u));
-      card(flower?P.daisies:P.meadow,x,-.021,z,.26+pool()*.18,h,.22+pool()*.91,lum,{
-        wind:.31,level:i%7===1?1:0,nx:.36,ny:1,nz:-.44,top:1.26,bottom:.08,
-        root:.49,leanX:.065*pool()-.012,leanZ:.04*pool()-.028,flip:i%2===0,
-        tint:flower?null:[.88,1,.48]});
+      card(turf,x,-.021,z,.79+pool()*.51,h,.22+pool()*.91,lum,{
+        wind:.31,level:i%7===1?1:0,nx:.36,ny:1,nz:-.44,top:.75,bottom:.12,rise:(i%4-1.5)*.084,
+        root:.63,leanX:.51*pool()-.32,leanZ:.28*pool()-.09,flip:i%2===0,
+        tint:flower?null:[.74,.98,.84]});
       stats.clumps++;
       if(flower)stats.flowers++;
     }
