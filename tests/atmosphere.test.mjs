@@ -206,7 +206,9 @@ test('the bright mist is localized beyond the canopy, not a global fog override'
   assert.ok(air.mist>0&&air.mist<1,'photo rotations blend without advancing time');
   ctx.camera.lookAt(5,2.4,-20);air.update(1,.01);
   assert.equal(air.mist,0,'no lens adjustment when facing the street');
-  assert.ok(entering>.032&&air.fog.density<.019);
+  const opacity=1-Math.exp(-((30*entering)**2));
+  assert.ok(opacity>.48&&opacity<.58,'a soft tree line still visible thirty metres into the fog');
+  assert.ok(entering>1.6*air.fog.density&&air.fog.density<.019);
   ctx.camera.position.set(4.05,1.64,-46.5);
   ctx.camera.lookAt(5,2.4,-48);air.update(3,.01);
   assert.ok(air.fog.density<.019,'walking into the clearing removes the mist');
@@ -254,7 +256,7 @@ test('both poses see through the canopy at the main and eastern glade openings',
   // between individual leaves. The muzzle rises on the second pose.
   const tri=Array.from({length:4},()=>new THREE.Vector3());
   const rays=[];
-  for(const [x,z] of [[4,-38.9],[5.3,-39],[7.085,-38.43]]){
+  for(const [x,z] of [[4,-38.9],[5.3,-39],[7.085,-38.43],[7.085,-37.85],[7.085,-36.95]]){
     for(const y of [1.64,1.06])for(const point of [
       [4.43,4.52,-47.72],[4.13,4.34,-47.69],[4.61,4.51,-47.69],[4.77,3.8,-47.64]
     ]){

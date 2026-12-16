@@ -44,11 +44,26 @@ export function createSoftwareRenderer(canvas,THREE) {
     const cap=(photo?1.95:1)*BUDGET[q];
     const nativeRatio=q===0?.62:q===1?.8:1;
     const px=Math.min(pixelRatio,Math.sqrt(cap/(width*height))*Math.min(1,pixelRatio/nativeRatio));
-    const w=Math.max(1,Math.floor(width*px)),h=Math.max(1,Math.floor(height*px));
-    lastQuality=q;lastPhoto=photo;
-    if(frame&&frame.width===w&&frame.height===h)return;
-    canvas.width=w;canvas.height=h;
-    frame=buffer(output,w,h);
+    // Keep the existing preview intact while trying to allocate a photo-
+    // mode or rotated buffer. On memory-constrained devices the next
+    // smaller frame is preferable to abandoning a walk on a resize.
+    let factor=px;
+    while(true){
+      const w=Math.max(1,Math.floor(width*factor)),h=Math.max(1,Math.floor(height*factor));
+      try{
+        if(!frame||frame.width!==w||frame.height!==h||canvas.width!==w||canvas.height!==h){
+          const next=buffer(output,w,h);
+          canvas.width=w;canvas.height=h;
+          if(canvas.width!==w||canvas.height!==h)throw new RangeError('Размер холста недоступен');
+          frame=next;
+        }
+        lastQuality=q;lastPhoto=photo;
+        return;
+      }catch(error){
+        if(error?.name!=='RangeError'||w*h<=48000)throw error;
+        factor*=.75;
+      }
+    }
   }
   function* stages(context) {
     ctx=context;
@@ -109,20 +124,25 @@ export function createSoftwareRenderer(canvas,THREE) {
     if(!world||!ctx||typeof document==='undefined')return null;
     const size=stillSize(width,height,world.stats.textures.compact);
     if(size.width*size.height<=frame.width*frame.height)return null;
+    let shot,ready=false;
     try {
       // Separate surface: no blank gameplay frame, position/FOV or animation
       // clock changes, and no resize to disrupt the active touch controls.
-      const canvas=document.createElement('canvas');
-      canvas.width=size.width;canvas.height=size.height;
-      const c=canvas.getContext('2d',{alpha:false});
-      if(!c||!canvas.width||!canvas.height)return null;
-      const target=buffer(c,canvas.width,canvas.height);
+      shot=document.createElement('canvas');
+      shot.width=size.width;shot.height=size.height;
+      const c=shot.getContext('2d',{alpha:false});
+      if(!c||!shot.width||!shot.height||c.isContextLost?.())return null;
+      const target=buffer(c,shot.width,shot.height);
       target.still=true;
       draw(scene,camera,target,c,quality());
-      return canvas;
+      if(c.isContextLost?.())return null;
+      ready=true;
+      return shot;
     }catch{
       // With tight canvas budgets the caller can still encode the preview.
       return null;
+    }finally{
+      if(shot&&!ready)try{shot.width=1;shot.height=1;}catch{}
     }
   }
   const renderer={

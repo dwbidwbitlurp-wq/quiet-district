@@ -146,6 +146,30 @@ function street(b,r) {
       b.floor('ribbon',r.pick([0xa39278,0xbcb495,0xffedd5]),0,0,0,r(.51,2.28),r(.61,1.71),tile(r.pick([7,7,7,11,15])));
     });
   }
+  // Match a drying fringe to the actual roadway, including its sun-bleached
+  // centre and the uneven joints between slabs. This is a build-time lookup:
+  // only neighbouring quads can straddle the test point.
+  const inside=(a,d,c,x,z)=>{
+    const dx=d.p[0]-a.p[0],dz=d.p[2]-a.p[2];
+    const cx=c.p[0]-a.p[0],cz=c.p[2]-a.p[2];
+    const det=dx*cz-dz*cx;
+    const u=((x-a.p[0])*cz-(z-a.p[2])*cx)/det;
+    const v=((z-a.p[2])*dx-(x-a.p[0])*dz)/det;
+    if(u<0||v<0||u+v>1)return;
+    const c0=lerpColor(a.c,d.c,u/Math.max(1-v,.000001));
+    return {c:lerpColor(c0,c.c,v),shade:(1-u-v)*a.light+u*d.light+v*c.light};
+  };
+  return (x,z)=>{
+    const i0=Math.floor((x+5.4)*m/10.8),j0=Math.floor((39.1-z)*n/60.35);
+    for(let j=Math.max(j0-1,0);j<=Math.min(j0+1,n-1);j++){
+      for(let i=Math.max(i0-1,0);i<=Math.min(i0+1,m-1);i++){
+        const a=joints[j][i],c=joints[j+1][i+1];
+        const out=inside(a,joints[j][i+1],c,x,z)||inside(a,c,joints[j+1][i],x,z);
+        if(out)return out;
+      }
+    }
+    return {c:x<-7?0x938e7d:0xb5ab96,shade:1};
+  };
 }
 function sidewalk(b,r) {
   for(const s of [-1,1]){
@@ -280,9 +304,9 @@ function scatter(b,r) {
 }
 export function terrain(b) {
   const r=rng(8707);
-  let soil;
+  let soil,road;
   b.section('ground',()=>{soil=baseGround(b,r)});
-  b.section('high-street',()=>{street(b,r);sidewalk(b,r)});
+  b.section('high-street',()=>{road=street(b,r);sidewalk(b,r)});
   b.section('trails',()=>earthPaths(b,r,soil));
   b.section('aggregate',()=>scatter(b,r),false,39);
   const base=b.ctx.groundHeight||(()=>0);
@@ -292,7 +316,7 @@ export function terrain(b) {
     if(z<-4&&z>-18.72&&x<-13.57&&x>-15.78)return Math.max(y,.087);
     return y;
   };
-  return soil;
+  return {soil,road};
 }
 
 // Footfalls and the final drops draining from the roofs share five short
@@ -446,7 +470,8 @@ function makeLiquid(b,kind,motion) {
       vec3 wetBed=bed*${deep?'vec3(.41,.44,.28)':'vec3(.50,.454,.416)'};
       // The shallow shore is translucent when viewed from above; deeper
       // water still carries the skyline at a grazing angle.
-      float skyLight=${deep?'mix(.103,.28,smoothstep(.04,.565,grazing))':'.362'};
+      float skyLight=${deep?'mix(.103,.28,smoothstep(.04,.565,grazing))':'mix(.069,.362,smoothstep(.008,.524,grazing))'};
+      ${deep?'':'silt=mix(silt,wetBed*1.16,.71*(1.-smoothstep(.01,.56,grazing)));'}
       float dust=${deep?'1.':'clamp(.839+.68*(grain-.213)+.36*(fleck-.223),.63,1.)'};
       vec3 colour=mix(silt,env*vec3(.94,.99,1.065),dust*(skyLight+(.84-skyLight)*fresnel));
       diffuseColor.rgb=mix(wetBed,max(vec3(.002),colour+glint*vec3(.89,.979,1.03)),smoothstep(.058,1.,edge));
@@ -456,32 +481,39 @@ function makeLiquid(b,kind,motion) {
   mat.customProgramCacheKey=()=>kind+'-wakes-wrap';
   b.mats.set(kind,mat);
 }
-// The soil map runs beneath the water. Use that same grain right across
+// Soil and asphalt run beneath the water. Use that same grain right across
 // the tideline, blending from the unlit, damp bed to the shadowed bank.
 // The two rings already sit 3 mm apart vertically, so no additional
 // per-vertex stream or translucent overdraw is needed for the blend.
-function makeShore(b){
-  const mat=b.material('soil').clone();
-  mat.name='District / bank';
+function makeShore(b,deep){
+  const type=deep?'bank':'slick';
+  const mat=b.material(deep?'soil':'asphalt').clone();
+  mat.name='District / '+type;
   mat.onBeforeCompile=shader=>{
+    // At the road the millimetre-high bevel is just a mask: keep the
+    // carriageway's flat tangent plane all the way to its dark inner lip.
+    if(!deep)shader.vertexShader=shader.vertexShader.replace(
+      '#include <beginnormal_vertex>',
+      '#include <beginnormal_vertex>\nobjectNormal=vec3(0.,1.,0.);'
+    );
     shader.vertexShader='varying float quietShore;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\nquietShore=clamp((position.y-.009)/.003,0.,1.);'
+      '#include <begin_vertex>\nquietShore=clamp((position.y-'+(deep?'.009':'.015')+')/.003,0.,1.);'
     );
     shader.fragmentShader='varying float quietShore;\n'+shader.fragmentShader.replace(
       '#include <opaque_fragment>',
-      `vec3 bed=sampledDiffuseColor.rgb*vec3(.41,.44,.28);
+      `vec3 bed=sampledDiffuseColor.rgb*${deep?'vec3(.41,.44,.28)':'vec3(.50,.454,.416)'};
       outgoingLight=mix(outgoingLight,bed,smoothstep(.04,.97,quietShore));
       #include <opaque_fragment>`
     );
   };
-  mat.customProgramCacheKey=()=>'quiet-shore';
-  b.mats.set('bank',mat);
+  mat.customProgramCacheKey=()=>'quiet-shore-'+type;
+  b.mats.set(type,mat);
 }
-export function water(b,groundSample) {
+export function water(b,{soil,road}) {
   const motion=surfaceMotion(b);
   makeLiquid(b,'puddle',motion);makeLiquid(b,'pond',motion);
-  makeShore(b);
+  makeShore(b,true);makeShore(b,false);
   const r=rng(1687);
   b.section('water',()=>{
     for(const [index,p] of PUDDLES.entries()){
@@ -505,20 +537,19 @@ export function water(b,groundSample) {
         const a=ring(i,inner),c=ring(i+1,inner),d=ring(i,1),e=ring(i+1,1);
         const f=ring(i,mid),g=ring(i+1,mid);
         const middle=k=>tint(0xc0c0c0,1+.081*Math.sin(k*TAU*13/n)+.051*Math.cos(k*TAU*31/n));
-        const border=k=>1+(p.pond?.043:.071)*(.91+.617*Math.sin(k*TAU*11/n)+.21*Math.sin(k*TAU*27/n));
+        const border=k=>1+(p.pond?.043:.125)*(.91+.617*Math.sin(k*TAU*11/n)+.21*Math.sin(k*TAU*27/n));
         const outer=ring(i,border(i),y-.003),next=ring(i+1,border(i+1),y-.003);
         b.face(kind,0xffffff,[[p.x,y,p.z],a,c],uv);
         b.face(kind,[0xffffff,middle(i),middle(i+1),0xffffff],[a,f,g,c],uv);
         b.face(kind,[middle(i),0x111111,0x111111,middle(i+1)],[f,d,e,g],uv);
-        if(p.pond){
-          const path=[d,outer,next,e],l=groundSample(outer[0],outer[2]),h=groundSample(next[0],next[2]);
-          const grain=path.map(a=>[a[0]/5.7,-a[2]/5.7]);
-          b.face('bank',[0xaabe92,l.c,h.c,0xaabe92],path,grain,[1,l.shade,h.shade,1]);
-        }else b.face('asphalt',[0x9a8d7a,0xe4ddca,0xd1c7b5,0x9a8d7a],[d,outer,next,e]);
+        const surface=p.pond?soil:road,repeat=p.pond?5.7:6.25,bed=p.pond?0xaabe92:0xb3a99a;
+        const path=[d,outer,next,e],l=surface(outer[0],outer[2]),h=surface(next[0],next[2]);
+        const grain=path.map(a=>[a[0]/repeat,-a[2]/repeat]);
+        b.face(p.pond?'bank':'slick',[bed,l.c,h.c,bed],path,grain,[1,l.shade,h.shade,1]);
         if(r()<(p.pond?.41:.035)){
           const [x,,z]=ring(i,r(.89,1.15));
           b.at(x,y+.005,z,r(0,TAU),()=>{
-            b.floor('marks',r.pick([0xc3c276,0x9b9865,0xc6bf7b]),0,0,0,r(.11,.23),r(.15,.26),tile(r.pick([1,2])));
+            b.floor('marks',r.pick([0xc3c276,0x9b9865,0xc6bf7b]),0,0,0,r(.108,.177),r(.129,.197),tile(r.pick([1,2])));
           });
         }
       }

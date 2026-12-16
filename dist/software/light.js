@@ -158,9 +158,9 @@ function lightLut(density){
 
 // Four coefficients per luminance step. Exposure follows the camera, not
 // the current composition: no pulsing as a dark prop crosses the viewport.
-function exposureCurve(f,area,x,z){
-  if(f.tone&&f.toneX===x&&f.toneZ===z)return f.tone;
-  f.toneX=x;f.toneZ=z;
+function exposureCurve(f,area,x,z,scale){
+  if(f.tone&&f.toneX===x&&f.toneZ===z&&f.toneScale===scale&&f.toneChapel===area.chapel)return f.tone;
+  f.toneX=x;f.toneZ=z;f.toneScale=scale;f.toneChapel=area.chapel;
   const tone=f.tone??=new Float32Array(1024);
   const street=Math.max(area.street*.96,area.alley*.68,
     roomAt(x,z,-23,-7,-20.4,-1.7,4.2)*.67,
@@ -183,10 +183,20 @@ function exposureCurve(f,area,x,z){
     const gray=.055*street+.054*park+.028*inner+.018*grove;
     const lift=sun+gray*y-bell*.022*area.alley;
     const k=i*4;
-    tone[k]=Math.max(.05,1+shade-gray);
-    tone[k+1]=255*(lift+bell*(.031*area.alley-.009*park));
-    tone[k+2]=255*(lift+bell*.006*area.alley);
-    tone[k+3]=255*(lift+bell*(.013*street-.02*area.alley+.029*park-.019*grove));
+    // The north light bounces off the floorboards and plaster.
+    const timber=area.hall*y*(1-smooth(.68,.95,y));
+    const copper=area.chapel*bell*(1-.96*y);
+    // Keep the display-referred highlight roll-off of luminous panes
+    // and sky even on the 8-bit path. Exposure stays live on dark detail.
+    const knee=Math.min(1,1.22*y);
+    const response=scale<1
+      ? .978*smooth(.43-.18*inner,.867,y)-(.41+.17*inner)*(1-smooth(.073,.439,y))
+      : .864*knee*knee*(3-2*knee);
+    const gain=1/(1+(scale-1)*response);
+    tone[k]=Math.max(.05,1+shade-gray-.085*area.hall*(1-smooth(.08,.38,y)))*gain;
+    tone[k+1]=255*gain*(lift+bell*(.031*area.alley-.009*park)+.055*timber+.074*copper);
+    tone[k+2]=255*gain*(lift+bell*.006*area.alley-.032*timber-.009*copper);
+    tone[k+3]=255*gain*(lift+bell*(.013*street-.02*area.alley+.029*park-.019*grove)-.082*timber-.049*copper);
   }
   return tone;
 }
@@ -202,7 +212,13 @@ export function finishLight(f,ctx,exposure) {
   const wakes=water?.ripples===pond?.ripples?drops:rippleField(pond,elapsed,x0,z0);
   const fog=ctx.scene.fog;
   const regions=localAir(x0,z0);
-  const tone=ctx.settings?.lens?exposureCurve(f,regions,x0,z0):null;
+  // Start adapting as the player looks through the open west portal.
+  // Looking back toward the street still favours the exterior exposure.
+  const inChapel=regions.chapel;
+  if(ctx.settings?.lens)regions.chapel=Math.max(inChapel,
+    roomAt(x0,z0,5.25,9.3,-15.4,-8.6,1.84)*smooth(.26,.88,-inv[8]));
+  const scale=Math.max(.5,Math.min(1.7,(exposure/1.15)**.86));
+  const tone=ctx.settings?.lens?exposureCurve(f,regions,x0,z0,scale):null;
   const density=(fog?.density||.016)*(1.08+regions.grove*(tone?.46:.12)+regions.hall*.85+(tone?f.day*.246:0));
   const denseOutside=regions.hall*.55;
   if(!f.fogLut||Math.abs(f.fogDensity-density)>.00013) {
@@ -213,7 +229,6 @@ export function finishLight(f,ctx,exposure) {
   const fogR=fog?Math.sqrt(fog.color.r)*219+25+mist*8.9:221;
   const fogG=fog?Math.sqrt(fog.color.g)*219+25+mist*9.6:221;
   const fogB=fog?Math.sqrt(fog.color.b)*219+28+mist*3.4:224;
-  const scale=Math.max(.5,Math.min(1.7,(exposure/1.15)**.86));
   // The clearing fills with a bank of pale air. Fold the low sky into
   // the same exposed, colour-graded mist as the most distant rooftops;
   // otherwise the boundary survives as a flat rectangle behind the leaves.
@@ -222,7 +237,12 @@ export function finishLight(f,ctx,exposure) {
     const i=Math.min(255,Math.max(0,(fogR*54+fogG*183+fogB*19+128)>>8))<<2;
     mR=mR*tone[i]+tone[i+1];mG=mG*tone[i]+tone[i+2];mB=mB*tone[i]+tone[i+3];
   }
-  const skyScale=scale*(1+.14*regions.hall);
+  // The sky already has its display white point, like the depth-1
+  // background in the HDR lens. Changing aperture should not turn it gray.
+  const skyScale=tone?1:scale*(1+.14*regions.hall);
+  const gold=tone?regions.hall:0;
+  const skyR=1+.033*gold,skyG=1-.009*gold,skyB=1-.099*gold;
+  const paneGain=1.09-.13*regions.hall-(tone?.139*regions.chapel:0);
   const shine=quality>0&&shadows, lampStrength=lampon?1:0;
   const room=x0>5.8&&x0<30.2&&z0>-20.2&&z0<-3.8?2:
     x0>-19.2&&x0<-3.8&&z0>-33.2&&z0<-18.8?1:0;
@@ -248,8 +268,10 @@ export function finishLight(f,ctx,exposure) {
         if(mist){
           const height=ry/Math.sqrt(rx*rx+ry*ry+rz*rz);
           const haze=mist*.58*(1-ease((height-.22)/.61));
-          const gain=(1-haze)*scale,light=haze*scale;
+          const gain=(1-haze)*skyScale,light=haze*scale;
           pixels[k]=pack((col&255)*gain+mR*light,(col>>>8&255)*gain+mG*light,(col>>>16&255)*gain+mB*light);
+        }else if(gold>0){
+          pixels[k]=pack((col&255)*skyR,((col>>>8)&255)*skyG,((col>>>16)&255)*skyB);
         }else if(skyScale===1)pixels[k]=col;
         else pixels[k]=pack((col&255)*skyScale,((col>>>8)&255)*skyScale,((col>>>16)&255)*skyScale);
         continue;
@@ -302,9 +324,12 @@ export function finishLight(f,ctx,exposure) {
       if(denseOutside>0&&Z< -29.3&&kind!==TILE.room&&kind!==TILE.window&&kind!==TILE.floor){
         air+=denseOutside*clamp((-29.3-Z)*.25)*(1-air);
       }
+      if(inChapel>0&&Z< -20.1&&kind!==TILE.room&&kind!==TILE.window&&kind!==TILE.floor){
+        air+=.632*inChapel*clamp((-20.1-Z)*.35)*(1-air);
+      }
       if(mist&&air>.8)air+=mist*.006*ease((air-.8)/.184);
       r+=(fogR-r)*air;g+=(fogG-g)*air;b+=(fogB-b)*air;
-      const lift=kind===TILE.window?1.09-.123*regions.hall:1;
+      const lift=kind===TILE.window?paneGain:1;
       if(!tone){
         pixels[k]=pack(r*scale*lift,g*scale*lift,b*scale*lift);
         if(fixed)plate.colors[k]=pixels[k];
@@ -316,7 +341,7 @@ export function finishLight(f,ctx,exposure) {
       if(fixed)plate.colors[k]=pixels[k];
     }
   }
-  if(quality>0&&room)bloom(f,room===2,Math.max(regions.hall*(.19+.81*ease((z0+34)*.2)),Math.min(1,regions.chapel*3.1))*scale);
+  if(quality>0&&room)bloom(f,room===2,Math.max(regions.hall*(.19+.81*ease((z0+34)*.2)),Math.min(1,inChapel*3.1))*scale);
 }
 
 const veil=new Float32Array(769);
@@ -357,9 +382,9 @@ function bloom(f,chapel,sun) {
       const a=iy*cols,i=y*w+x,p=pixels[i];
       const b=((glow[a+ix]*(1-tx)+glow[a+dx]*tx)*(1-ty)+(glow[dy+ix]*(1-tx)+glow[dy+dx]*tx)*ty);
       if(b>.5){
-        const air=veil[Math.min(768,Math.round((chapel?2:role[i]===TILE.foliage?.72:1.45)*b))];
+        const air=veil[Math.min(768,Math.round((chapel?2.36:role[i]===TILE.foliage?.72:1.45)*b))];
         const r=p&255,g=p>>>8&255,blue=p>>>16&255;
-        pixels[i]=pack(r+(255-r)*air*(chapel?.95:.902),g+(255-g)*air*(chapel?.64:.854),blue+(255-blue)*air*(chapel?.37:.792));
+        pixels[i]=pack(r+(255-r)*air*(chapel?.99:.923),g+(255-g)*air*(chapel?.64:.843),blue+(255-blue)*air*(chapel?.333:.736));
       }
     }
   }

@@ -87,3 +87,47 @@ test('a stalled decoder or encoder cannot prevent keeping a full photograph',asy
   assert.equal(painted,2);
   assert.deepEqual(jobs,[null,null,null]);
 });
+
+test('JPEG encoding releases detached surfaces only after reading their original dimensions',async()=>{
+  const {capturePhoto}=await import('../dist/engine/graphics.js');
+  const view={width:320,height:576,toBlob:done=>done('visible')};
+  let surface;
+  const ctx={software:true,renderer:{domElement:view,captureFrame:()=>surface},settings:{},
+    player:{syncCamera(){}},air:{update(){}},lens:{render(){}}};
+  let finish;
+  surface={width:729,height:1578,toBlob:fn=>{finish=fn;}};
+  const exposing=capturePhoto(ctx);
+  assert.equal(surface.width,729);assert.equal(surface.height,1578);
+  finish('jpeg');
+  const record=await exposing;
+  assert.equal(record.width,729);assert.equal(record.height,1578);
+  assert.equal(surface.width,1);assert.equal(surface.height,1);
+  surface=view;
+  assert.equal((await capturePhoto(ctx)).width,320);
+  assert.equal(view.width,320);assert.equal(view.height,576);
+  for(const toBlob of [()=>{throw Error('interrupted');},fn=>fn(null)]){
+    surface={width:900,height:900,toBlob};
+    await assert.rejects(capturePhoto(ctx));
+    assert.equal(surface.width,1);assert.equal(surface.height,1);
+  }
+  const doc=globalThis.document;ctx.software=false;
+  try{
+    let lost=false;
+    const paint={isContextLost:()=>lost,drawImage:()=>{lost=true;}};
+    globalThis.document={createElement(){return surface={getContext:()=>paint,toBlob:done=>done('invalid')};}};
+    await assert.rejects(capturePhoto(ctx),/Снимок недоступен/);
+    assert.equal(surface.width,1);assert.equal(surface.height,1);
+    assert.equal(view.width,320);assert.equal(view.height,576);
+  }finally{globalThis.document=doc;}
+});
+test('thumbnail surfaces release their backing pixels even when encoding stalls',async()=>{
+  const image={complete:true,naturalWidth:1440,naturalHeight:900};
+  let timeout,canvas;
+  const timers={setTimeout(fn){timeout=fn;return 1;},clearTimeout(){}};
+  const doc={createElement(){return canvas={getContext:()=>({drawImage(){}}),toBlob(){}};}};
+  const pending=thumbnail(image,timers,doc);
+  assert.equal(canvas.width,360);
+  timeout();
+  assert.equal(await pending,null);
+  assert.equal(canvas.width,1);assert.equal(canvas.height,1);
+});

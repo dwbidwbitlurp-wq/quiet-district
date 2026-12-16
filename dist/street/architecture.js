@@ -112,7 +112,8 @@ function shop(b,r,x,w,h,index,door=false) {
     if(door){
       b.box('metal',0x989786,xi+(j?-.352:.352),1.142,.214,.042,.381,.081);
     }else if(j===0){
-      b.at(xi+.17,1.34,.126,0,()=>sign(b,index||9,0,0,0,.54,.67,0xbbb2a1,null),0,r(-.063,.122));
+      const angle=r(-.063,.122);
+      if(index!==null)b.at(xi+.17,1.34,.126,0,()=>sign(b,index||9,0,0,0,.54,.67,0xbbb2a1,null),0,angle);
     }
   }
   b.box('stone',0x8c8672,x,h+.052,.123,w+.13,.167,.234,61);
@@ -300,6 +301,7 @@ function hotelWing(b,r) {
   b.box('render',0xeee9da,x,(top+low)*.5,2.518,width,top-low,3.035);
   b.box('stone',0xb7b2a1,x,low-.088,2.514,width+.061,.281,3.18);
   b.at(5.16,0,4.043,0,()=>{
+    b.pane('render',0xfff6df,0,(top+low)*.5,-.001,3.325,top-low,null,[1.071,1.006,1.34,1.45]);
     facade(b,r,3.325,top,{start:low,rows:3,columns:2,style:1,broken:.19,ivy:0});
     b.box('stone',0xcecab9,0,11.44,.076,3.355,.216,.193,61);
     b.pane('stain',0x867b66,-.417,10.766,.054,2.029,3.66,tile(6));
@@ -349,6 +351,86 @@ function hotelWing(b,r) {
     });
   });
 }
+
+// The fire escape on Willow House spans the recess above the garage.
+// Keep the ironwork high: the broken last flight hangs free above the walk.
+function landing(b,y,bent,r){
+  const rail=0x5d4938,paint=0x5c655c;
+  b.at(0,y,0,0,()=>{
+    b.box('metal',paint,0,-.038,.591,2.978,.113,1.019);
+    b.box('metal',0x38383a,0,-.106,1.128,3.051,.174,.118);
+    b.box('metal',0x817767,0,-.013,1.153,3.072,.053,.128);
+    for(const s of [-1,1]){
+      const x=s*1.472;
+      b.box('metal',paint,x,-.095,.568,.097,.169,1.168);
+      b.beam('metal',0x544538,[x,-.968,.061],[x,-.153,1.044],.113,.113,false);
+      b.beam('metal',rail,[x,-.017,.161],[x,.848,.161],.059,.063);
+    }
+    const here=t=>[-1.463+2.926*t,bent?-.292*t**3:0,1.127+(bent?.399*t*t:0)];
+    let prev=null;
+    for(let i=0;i<10;i++){
+      const v=i/9,a=here(v);
+      const c=[a[0],.861+a[1]+r(-.029,.017),a[2]];
+      if(i!==7||!bent)b.beam('metal',i%3?paint:rail,[a[0],-.06,1.127],c,.041,.046,false);
+      if(prev){
+        if(!bent||i!==7)b.beam('metal',0x756a5a,prev,c,.064,.067,false);
+        const mid=a=>[a[0],a[1]*.476,a[2]*.533+.527];
+        b.beam('metal',0x524a42,mid(prev),mid(c),.033,.036,false);
+      }
+      if(i===0||i===9)b.beam('metal',0x635846,[a[0],.849,.158],c,.058,.068);
+      prev=c;
+    }
+  });
+}
+function escapeStair(b){
+  const r=rng(677128);
+  b.at(9.124,0,9.403,-PI*.5,()=>{
+    const low=7.265,step=2.961;
+    landing(b,low,false,r);
+    landing(b,low+step,true,r);
+    for(const z of [.331,.963]){
+      b.beam('metal',0x584b3e,[-1.132,low,z],[1.206,low+step,z],.085,.102);
+      b.beam('metal',0x635448,[-1.127,low+.881,z],[1.216,low+step+.867,z],.046,.043,false);
+    }
+    for(let i=0;i<10;i++){
+      const x=-1.108+i*.245,y=low+.153+i*.296;
+      b.box('metal',i%3?0x675c49:0x544a41,x,y,.631,.264,.063,.713,61);
+      if(i%3===0)b.box('metal',0x574e43,x,y+.394,.966,.047,.8,.046,15);
+    }
+    b.at(-1.061,low-.088,1.187,.101,()=>{
+      for(const side of [-1,1])b.box('metal',0x584a39,.257*side,-.947,0,.056,1.938,.046);
+      for(let j=0;j<6;j++)b.box('metal',0x7f725a,0,-.164-j*.307,0,.485,.041,.054,51);
+    },-.361,.182);
+    // One curtain has pulled through a broken sash. Its folded hem droops
+    // over the parapet and exposes the faded reverse, never a flat label.
+    const cloth=[];
+    for(let j=0;j<9;j++){
+      const x=-.433+j*.101,wave=Math.sin(2.537*j);
+      const z=1.167+.061*wave;
+      cloth.push([[x,10.417,.588],[x+.014,11.109,z],[x+.063,10.696,z+.085],
+        [x+.173,10.051+r(-.231,.176),z+.138]]);
+    }
+    for(let j=1;j<cloth.length;j++)for(let k=0;k<3;k++){
+      const a=cloth[j-1],d=cloth[j],q=[a[k],d[k],d[k+1],a[k+1]];
+      const col=tint(j%3?0xb77759:0xbb9271,r(.831,1.057));
+      b.face('canvas',col,q);
+      b.face('canvas',tint(col,.843),q.slice().reverse());
+    }
+    for(const z of [.721,1.067]){
+      b.beam('metal',0x5c4d42,[-1.092,12.837,z],[1.311,13.288,z],.083,.089);
+      b.beam('metal',0x655b49,[1.311,13.288,.085],[1.311,13.288,z],.087,.093);
+    }
+    b.beam('metal',0x746150,[-1.114,12.834,1.067],[-1.247,11.923,.087],.067,.073);
+    b.beam('metal',0x795b44,[1.211,13.293,1.061],[1.428,11.845,.087],.067,.073);
+    ribbonCable(b,[-1.071,12.878,.85],[.941,13.214,1.067],7,.923,.023);
+  });
+  // Exposed services seen between the two wings. These stop well above the
+  // roof of the pedestrian bridge and don't introduce a new route.
+  ribbonCable(b,[5.933,14.386,4.162],[9.219,14.87,8.489],12,.969,.036,0x574e3d);
+  ribbonCable(b,[6.346,14.356,4.088],[8.156,10.988,8.262],9,1.221,.023);
+  b.beam('metal',0x544337,[7.04,11.619,5.48],[9.051,8.995,7.435],.089,.118);
+  b.beam('metal',0x635443,[7.021,5.613,5.444],[8.317,8.46,7.528],.146,.121);
+}
 function gallery(b,r) {
   // A glazed upper concourse once linked the hotel desk to the station.
   // Its corner turns away from Hill St.; see the thin edge of the truss
@@ -365,7 +447,8 @@ function gallery(b,r) {
     const w=Math.hypot(xb-xa,zb-za),theta=-Math.atan2(zb-za,xb-xa);
     const num=[4,0,2,6,1][n];
     b.at((xa+xb)/2,0,(za+zb)/2,theta,()=>{
-      b.pane('render',n===0?0xfff9ea:0xd9d3be,0,(base+top)/2,0,w,H);
+      b.pane('render',n===0?0xfff9ea:0xd9d3be,0,(base+top)/2,0,w,H,null,
+        n===0?[1.173,1.145,1.386,1.543]:1);
       b.box('stone',0xb8ac94,0,base+.029,.062,w+.021,.226,.137,49);
       b.box('stone',0xe8dec8,0,top-.091,.081,w+.089,.197,.173,49);
       b.box('metal',0x979487,0,top+.018,.057,w+.143,.076,.298);
@@ -428,13 +511,64 @@ function gallery(b,r) {
   b.decal(0,px,.032,pz,1.656,1.527);
   b.grass(px,.021,pz,1.084,1.278,.311,.931);
 }
+// The printer's shutters are still locked. A striped blind has lost one
+// end of its return spring; rain has drawn the last few pleats downward.
+function bindery(b){
+  const r=rng(76910),a=-2.719,w=4.625,n=14;
+  const span=s=>{
+    const lip=2.866-.257*s**3+.014*Math.sin(s*9.24);
+    const reach=1.365-.213*s**5;
+    return [a+w*s,lip,reach];
+  };
+  b.box('metal',0x635749,a+w*.5,3.376,.223,w+.124,.132,.197);
+  for(const s of [.013,.57,.99]){
+    const [x,y,z]=span(s);
+    b.box('metal',0x776451,x,2.994,.193,.092,.331,.091);
+    b.beam('metal',0x6a5a46,[x,2.964,.212],[x,y-.087,z-.038],.053,.052);
+    b.beam('metal',0x604e40,[x,3.369,.221],[x,y-.088,z-.045],.047,.048);
+  }
+  let previous;
+  for(let i=0;i<=n*2;i++){
+    const s=i/(n*2),[x,y,z]=span(s),wave=i%2?.023:0;
+    const loose=i>=20&&i<=23;
+    const line=[
+      [x,3.382,.285],
+      [x,(y+3.285)*.5-wave,(z+.269)*.5],
+      [x,y,z+.016],
+      [x+.006,y-.091,z+.033+wave],
+      [x+r(-.026,.007),y-(loose?r(.139,.36):.173+wave)+r(-.013,.018),z+.017+wave+r(-.012,.024)]
+    ];
+    if(previous){
+      const col=tint(Math.floor((i-1)/2)%2?0x78918a:0xdfc693,r(.834,1.063));
+      const q=previous[2],p=line[2];
+      b.beam('metal',0x756047,[q[0],q[1]-.061,q[2]-.047],[p[0],p[1]-.061,p[2]-.047],.064,.049,false);
+      for(let j=0;j<4;j++){
+        if((i===21&&j>1)||(i===22&&j>2))continue;
+        const path=[previous[j+1],line[j+1],line[j],previous[j]];
+        const wear=j===3?.713:j===1?.919:.865;
+        b.face('canvas',col,path,null,wear*1.12);
+        b.face('canvas',col,path.slice().reverse(),null,wear);
+      }
+    }
+    previous=line;
+  }
+  // Letterpress samples from the same workshop as the torn bills in the
+  // side street. Different sizes and an empty bay keep the glazing visible.
+  pastedBill(b,0,.389,1.491,.09,.539,.041);
+  pastedBill(b,2,3.015,1.524,.093,.684,-.032);
+  const x=-1.118;
+  for(const s of [-1,1])b.beam('metal',0x877456,[x,1.994,.133],[x+s*.219,1.679,.133],.012,.009,false);
+  b.box('metal',0x654b39,x,1.599,.125,.494,.226,.044);
+  b.pane('plate',0xe8c99e,x,1.599,.151,.466,.197,tile(14));
+}
 function westAvenue(b,r){
   b.box('brick',0xafa38c,-20.01,2.708,9.25,24.025,5.51,16.51,31);
   b.box('render',0x8a8679,-23.9,6.36,8.57,16.21,3.31,15.09,31);
   b.at(-7.984,0,9.25,PI*.5,()=>{
     rollDoor(b,r,-5.24,4.33,3.65,.042,true,0x73705e);
     shop(b,r,-1.58,2.066,3.44,8,true);
-    shop(b,r,2.35,5.53,3.51,9);
+    shop(b,r,2.35,5.53,3.51,null);
+    bindery(b);
     rollDoor(b,r,6.69,2.12,3.55,.059,true,0x575d53);
     for(let i=0;i<7;i++)grill(b,-7.05+i*2.35,4.258,.032,1.76,.61,0x504e43);
     ladder(b,-3.156,.431,6.056,.232,.493);
@@ -532,9 +666,9 @@ function serviceWing(b,r){
   b.at(-8.246,0,-3.991,0,()=>{
     b.box('stone',0xcdbca4,0,.47,.088,3.56,.961,.184,29);
     sign(b,15,0,2.59,.078,2.651,1.02);
-    pastedBill(b,2,-.789,1.501,.023,.471,-.044);
-    pastedBill(b,0,-.183,1.456,.029,.574,.017,.041);
-    pastedBill(b,1,.732,1.494,.022,.527,-.029);
+    pastedBill(b,2,-.789,1.501,-.018,.471,-.044);
+    pastedBill(b,0,-.183,1.456,-.019,.574,.017,.041);
+    pastedBill(b,1,.732,1.494,-.018,.527,-.029);
     lostWindow(b,r,0,5.91,.048,1.732,2.37,1,true);
     downpipe(b,-1.56,8.15);
     crown(b,3.49,8.101);
@@ -549,13 +683,22 @@ function tannery(b,r){
   for(let i=0;i<=n;i++){
     const z=-4-6.58*i/n;
     const damp=.578+wash(-.204,.194)+.069*Math.cos(i*1.954);
+    // Reflected warmth from the paving wraps the letters where the shadows
+    // of two shutter bays meet. Leave the cold tide marks at their feet.
+    const wrap=y=>{
+      const distance=Math.abs(z+7.895);
+      const wash=Math.exp(-((distance-1.071)**2)/.403);
+      const upper=clamp(1-Math.abs((y-2.03)/1.289)**1.793);
+      return .925+upper*(.126+.351*wash);
+    };
     course.push([[-.042,0x645747],[.144,0x877762],[damp,0xb6aea7],
-      [damp+.324,0xd4d8da],[1.76,0xd7dce5],[3.491,0xdee2ea],[5.024,0xdbdee1],[5.888,0xbfb9ad]]
-      .map(([y,c])=>[[-16,y,z],c]));
+      [damp+.324,0xd4d8da],[1.274,0xd4d8db],[1.76,0xd7dce5],[2.329,0xdce1e8],
+      [2.77,0xdee2ea],[3.491,0xdee2ea],[5.024,0xdbdee1],[5.888,0xbfb9ad]]
+      .map(([y,c])=>[[-16,y,z],c,wrap(y)]));
   }
   for(let i=0;i<n;i++)for(let j=0;j<course[i].length-1;j++){
     const q=[course[i][j],course[i+1][j],course[i+1][j+1],course[i][j+1]];
-    b.face('lime',q.map(p=>p[1]),q.map(p=>p[0]));
+    b.face('lime',q.map(p=>p[1]),q.map(p=>p[0]),null,q.map(p=>p[2]));
   }
   b.at(-15.985,0,-7.29,PI*.5,()=>{
     b.box('stone',0x8f7a5c,0,.059,.028,6.576,.145,.12,29);
@@ -645,6 +788,17 @@ function apartmentBay(b,r){
   }
   b.box('metal',0x665c4d,-19.942,19.716,-21.696,2.067,.686,1.806);
 }
+
+// The watchman's old shelter once served the tram stop. This clock is
+// part of the static history of the street, not the live player's clock.
+function stationDial(b,x,y,z,yaw,size=1){
+  b.at(x,y,z,yaw,()=>{
+    b.tube('metal',0x6a695d,[0,0,-.071],[0,0,.066],.34,.353,20,true,PI/20);
+    b.tube('metal',0x958667,[0,0,.061],[0,0,.088],.357,.337,20,true,PI/20);
+    b.pane('bill',0xceccba,0,0,.092,.68,.68,uvRect(372/640,229/896,588/640,445/896));
+    b.pane('ribbon',0xaaa590,-.094,-.046,.094,.469,.487,tile(3));
+  },0,0,size,size/1.125,size/1.054);
+}
 function ironYard(b,r){
   // Service rail and spearhead fence. The gap beside the bag remains reachable.
   b.at(-16.046,0,-14.791,PI*.5,()=>{
@@ -669,16 +823,23 @@ function ironYard(b,r){
   });
   b.bound(-21.15,-15.976,-18.96,-10.59);
   b.at(-17.315,.022,-15.982,.057,()=>{
-    b.box('metal',0x40576c,0,.552,0,1.968,1.107,1.97,31);
+    b.box('metal',0x55738b,0,.552,0,1.968,1.107,1.97,31);
     b.box('flat',0x202724,0,1.665,0,1.864,1.231,1.869);
     for(let i=0;i<4;i++)b.at(0,0,0,PI*.5*i,()=>{
-      b.pane('glass',0x566268,0,1.657,.95,1.677,1.133,uvRect(.07,.1,.79,.94));
-      for(const nx of [-.937,0,.937])b.box('metal',0x424e56,nx,1.671,.944,.088,1.352,.087,29);
-      b.box('metal',0x2d363b,0,1.037,.977,2.032,.087,.141,61);
+      b.pane('glass',0x758289,0,1.657,.95,1.677,1.133,uvRect(.07,.1,.79,.94));
+      for(const nx of [-.937,0,.937])b.box('metal',0x687782,nx,1.671,.944,.088,1.352,.087,29);
+      b.box('metal',0x4e5e67,0,1.037,.977,2.032,.087,.141,61);
     });
-    b.box('metal',0x445667,0,2.342,0,2.382,.203,2.358);
-    b.box('metal',0x405562,0,2.471,0,2.256,.08,2.255);
-    b.box('metal',0x6a8292,0,2.422,0,2.396,.042,2.377);
+    b.box('metal',0x536e80,0,2.342,0,2.382,.203,2.358);
+    b.box('metal',0x506775,0,2.471,0,2.256,.08,2.255);
+    b.box('metal',0x80969e,0,2.422,0,2.396,.042,2.377);
+    b.box('metal',0x817562,.784,2.592,.187,.149,.257,.173);
+    stationDial(b,.784,2.866,.187,1.161,1.016);
+    b.at(1.007,.592,.073,PI*.5,()=>{
+      b.box('metal',0x7d8277,0,0,0,.927,.599,.046,31);
+      b.pane('bill',0xe8eddb,0,0,.026,.851,.523,uvRect(326/640,7/896,634/640,217/896));
+    });
+    b.pane('bill',0xbdc1ad,.361,.584,.995,.459,.586,tile(1,2,2,.003));
     b.ivy(-.578,2.507,1.14,1.109,1.27,0,1,.68);
     b.ivy(.962,2.5,-.124,.82,1.97,1,0,.761);
   },0,0,1,1.125,1.054);
@@ -778,7 +939,7 @@ function bridge(b,r) {
 }
 export function quarter(b) {
   const r=rng(343688);
-  b.section('willow',()=>{mainEast(b,r);hotelWing(b,rng(488642));gallery(b,rng(911665))});
+  b.section('willow',()=>{mainEast(b,r);hotelWing(b,rng(488642));gallery(b,rng(911665));escapeStair(b)});
   b.section('opposite',()=>westAvenue(b,r));
   b.section('foundry',()=>{serviceWing(b,r);tannery(b,r);apartmentBay(b,rng(47890))});
   b.section('hoarding',()=>ironYard(b,r),true);

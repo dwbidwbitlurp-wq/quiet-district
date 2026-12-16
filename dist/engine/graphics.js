@@ -223,6 +223,14 @@ export function prepareView(ctx,dt=0) {
   ctx.renderer.info?.reset?.();
 }
 
+// A detached 2 MP canvas can stay backed by ~8 MiB until the browser's
+// next collection. Release it explicitly once the JPEG no longer needs it.
+// Never resize the active renderer, even if a custom still path reuses it.
+export function releaseStill(canvas,view) {
+  if(!canvas||canvas===view||canvas.isConnected)return;
+  try {canvas.width=1;canvas.height=1;} catch {}
+}
+
 /** The source canvas is drawn synchronously before encoding: WebGL is free
  * to discard its previous frame and no HUD layer can enter the file. */
 export async function capturePhoto(ctx) {
@@ -231,26 +239,31 @@ export async function capturePhoto(ctx) {
   ctx.player.syncCamera(ctx.settings);
   prepareView(ctx,0);
   let shot;
-  if(ctx.software&&ctx.renderer.captureFrame){
-    try{shot=ctx.renderer.captureFrame(ctx.scene,ctx.camera);}catch{}
-  }
-  if(!shot?.toBlob||!shot.width||!shot.height){
-    ctx.lens.render(true);
-    shot=document.createElement('canvas');
-    shot.width=view.width;shot.height=view.height;
-    const c=shot.getContext('2d',{alpha:false});
-    if(!c||!shot.width||!shot.height)throw new Error('Снимок недоступен');
-    c.drawImage(view,0,0);
-  }
-  const blob=await new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>reject(new Error('Обработка кадра прервана')),12000);
-    try{
-      shot.toBlob(image=>{clearTimeout(timer);resolve(image);},'image/jpeg',.94);
-    }catch(error){clearTimeout(timer);reject(error);}
-  });
-  if(!blob)throw new Error('Браузер не смог сохранить кадр');
-  const name='Тихий район — '+new Date().toISOString().slice(0,19).replaceAll(':','-')+'.jpg';
-  // The actual save is initiated by pressing an ordinary download link.
-  // On mobile, the visible image also supports the system's long-press menu.
-  return {blob,name,width:shot.width,height:shot.height};
+  try {
+    if(ctx.software&&ctx.renderer.captureFrame){
+      try{shot=ctx.renderer.captureFrame(ctx.scene,ctx.camera);}catch{}
+    }
+    if(!shot?.toBlob||!shot.width||!shot.height){
+      releaseStill(shot,view);
+      ctx.lens.render(true);
+      shot=document.createElement('canvas');
+      shot.width=view.width;shot.height=view.height;
+      const c=shot.getContext('2d',{alpha:false});
+      if(!c||!shot.width||!shot.height||c.isContextLost?.())throw new Error('Снимок недоступен');
+      c.drawImage(view,0,0);
+      if(c.isContextLost?.())throw new Error('Снимок недоступен');
+    }
+    const {width,height}=shot;
+    const blob=await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(new Error('Обработка кадра прервана')),12000);
+      try{
+        shot.toBlob(image=>{clearTimeout(timer);resolve(image);},'image/jpeg',.94);
+      }catch(error){clearTimeout(timer);reject(error);}
+    });
+    if(!blob)throw new Error('Браузер не смог сохранить кадр');
+    const name='Тихий район — '+new Date().toISOString().slice(0,19).replaceAll(':','-')+'.jpg';
+    // The actual save is initiated by pressing an ordinary download link.
+    // On mobile, the visible image also supports the system's long-press menu.
+    return {blob,name,width,height};
+  } finally {releaseStill(shot,view);}
 }

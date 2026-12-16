@@ -78,13 +78,17 @@ export function illuminateAir(f,chapel,glow,cols,rows,amount) {
         const visibility=clip(nearest*rate)+clip((reach-nearest)*rate);
         if(visibility<=0)continue;
         let ambient=intensity*visibility*fade[Math.max(0,finite|0)];
-        if(!chapel){
+        if(chapel){
+          const cone=(.932*rx+.220*ry+.289*rz)/Math.sqrt(rx*rx+ry*ry+rz*rz);
+          const fwd=Math.min(1,Math.max(0,(cone+.21)/.90));
+          ambient*=.146+.854*fwd*fwd*(3-2*fwd);
+        }else{
           const y=eyeY+ry*reach,h=Math.min(1,Math.max(0,(y-.15)/2.02));
           ambient*=.29+.71*h*h*(3-2*h);
           const cone=(.889*rx+.201*ry-.409*rz)/Math.sqrt(rx*rx+ry*ry+rz*rz);
-          const fwd=Math.min(1,Math.max(0,(cone-.841)/.137));
+          const fwd=Math.min(1,Math.max(0,(cone-.847)/.129));
           const facing=fwd*fwd*(3-2*fwd);
-          ambient*=a.haze?.48+(.21+.70*across)*facing:.47+(.54+2.03*across)*facing;
+          ambient*=a.haze?.425+(.268+.77*across)*facing:.38+(.66+2.18*across)*facing;
         }
         glow[b+i]+=ambient;
       }

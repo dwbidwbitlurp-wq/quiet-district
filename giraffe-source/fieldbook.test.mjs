@@ -3,6 +3,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {makeWorld} from '../tests/world.mjs';
+import {createEncounter} from '../dist/engine/encounter.js';
 import {districtNavigator} from '../dist/journalRoute.js';
 import {routeLength,segmentFree} from '../dist/navigation.js';
 import {isFree,canInspect,EYE_HEIGHT,CROUCH_HEIGHT} from '../dist/engine/physics.js';
@@ -12,7 +13,7 @@ import {fieldViews,aimField} from './fieldbook.mjs';
 const idle={turn:0,tilt:0,run:false,right:0,forward:0};
 const dt=1/30;
 const formats=[390/844,1,16/9];
-function walkSegment(ctx,to){
+function walkSegment(ctx,to,tick){
   const p=ctx.player,dx=p.x-to.x,dz=p.z-to.z,d=Math.hypot(dx,dz);
   if(d<1e-5)return;
   p.aim(Math.atan2(dx,dz)-p.yaw,0);
@@ -22,8 +23,8 @@ function walkSegment(ctx,to){
   const reach=3.4*(frames*dt-bias*(1-Math.exp(-13*frames*dt)));
   const input={...idle,forward:d/reach};
   assert.ok(input.forward>0&&input.forward<=1);
-  for(let i=0;i<frames;i++)p.update(dt,input,ctx.settings);
-  for(let i=0;i<26;i++)p.update(dt,idle,ctx.settings);
+  for(let i=0;i<frames;i++){p.update(dt,input,ctx.settings);tick?.();}
+  for(let i=0;i<26;i++){p.update(dt,idle,ctx.settings);tick?.();}
   assert.ok(Math.hypot(p.x-to.x,p.z-to.z)<.001,'must stop within 1 mm');
 }
 function make(){
@@ -121,4 +122,73 @@ test('detail photography recognises either eye, the muzzle and coat, not an empt
   p.aim(Math.PI,0);p.syncCamera(settings);
   assert.equal(photoPage(ctx).id,'park');
   t.diagnostic(poses+' approaches, '+crops+' face compositions plus neck and flank');
+});
+
+test('one continuous walk from the street to the clues, the bow and the far shore',t=>{
+  const ctx=make(),nav=districtNavigator(ctx);
+  const {player,camera,giraffe:g,settings,THREE:T}=ctx;
+  const encounter=createEncounter(ctx);
+  const herd=g.crossing;
+  let metres=0;
+  // The headless world has no UI clock. Advance only the actor and camera
+  // systems relevant to this encounter, in the same order as game.draw().
+  function tick(){
+    ctx.elapsed+=dt;
+    g.update(dt,ctx.elapsed);encounter.update(dt);g.visibility();
+  }
+  function wait(n){
+    for(let i=0;i<n;i++){player.update(dt,idle,settings);tick();}
+  }
+  function walk(goal,exact=false){
+    ctx.mode='play';
+    const point=exact?{x:goal.x,z:goal.z,walkTo:true,radius:.58}:goal;
+    const route=nav.search(player,point);
+    assert.ok(route?.length,'no journal path to '+(goal.id||'the shore'));
+    if(exact)route.push(point);
+    metres+=routeLength(route);
+    for(const step of route.slice(1))walkSegment(ctx,step,tick);
+  }
+  for(const key of ['alley','chapel','home']){
+    const item=ctx.interactables.find(v=>v.id===key);
+    assert.ok(item);walk(item);aimAt(ctx,item);
+    assert.ok(canInspect(player,item,ctx),key);
+    item.action();assert.ok(ctx.isFound(key));
+    assert(!herd.root.visible,'no far group before contact');
+  }
+  walk({x:4.35,z:-44.95},true);aimAt(ctx,g.interaction);
+  assert.ok(canInspect(player,g.interaction,ctx));
+  encounter.start(g.interaction);g.interaction.action();wait(56);
+  assert(g.gesture.root.visible);assert(!ctx.isFound('giraffe'));
+  const time=ctx.elapsed,head=g.skull.matrixWorld.clone();
+  for(const aspect of formats){
+    lens(ctx,aspect,64);assert.equal(photoPage(ctx).id,'meadow');
+    g.skull.updateWorldMatrix(true,false);assert(head.equals(g.skull.matrixWorld));
+  }
+  assert.equal(ctx.elapsed,time);assert(!ctx.isFound('giraffe'));
+  ctx.mode='play';wait(24);
+  assert(ctx.isFound('giraffe'));assert(herd.root.visible);
+  assert.deepEqual(ctx.events.map(e=>e[0]),['alley','chapel','home','giraffe']);
+  ctx.mode='finale';
+  for(let i=0;i<140;i++)tick();
+  assert(!g.gesture.root.visible);
+  const view=fieldViews.water;
+  walk(view,true);aimField(ctx,view);wait(42);
+  const first=herd.adult.position.x;
+  assert(herd.root.visible);
+  for(const aspect of formats){
+    lens(ctx,aspect,view.fov);assert.equal(photoPage(ctx).id,'park');
+    assert.equal(herd.adult.position.x,first,'photo cannot advance the crossing');
+  }
+  ctx.mode='play';wait(Math.round(view.after/dt));
+  assert(herd.adult.position.x<first-.5,'adult has crossed the bank');
+  assert(herd.calf.position.x>herd.adult.position.x+1.6,'calf follows later');
+  for(const aspect of formats){
+    lens(ctx,aspect,view.fov);
+    for(const animal of [herd.adult,herd.calf]){
+      const pos=animal.localToWorld(new T.Vector3(-.6,2.1,0)).project(camera);
+      assert(Math.abs(pos.x)<.96&&Math.abs(pos.y)<.96&&Math.abs(pos.z)<1,'both animals in view');
+    }
+  }
+  assert.equal(ctx.events.length,4,'no second reward for the far group');
+  t.diagnostic(metres.toFixed(2)+' m; all four interactions, two photo pauses and the family in frame');
 });

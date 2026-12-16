@@ -1733,6 +1733,60 @@ function hymnCupboard(api){
   shadow(10.423,.151,-18.578,1.872,1.082,.77);
 }
 
+// One continuous piece of linen. The warp, faded borders and rim light
+// follow the same fold from the altar top to the frayed edge.
+function altarRunner({face,rand,software}){
+  const n=software?10:21;
+  const drop=Array.from({length:n+1},()=>.436*(1-.27*Math.pow(rand(),3)));
+  const cuts=software?[0,.037,.058,.222,.327,.5,.677,.778,.942,.963,1]
+    :[0,.021,.027,.039,.058,...Array.from({length:18},(_,j)=>(j+2)/21),.942,.961,.973,.979,1];
+  // Bound selvedges close the thickness above the table on all three
+  // exposed sides. The front is joined directly to the hanging fold.
+  for(const z of [-12.839,-11.465]){
+    face([24.373,.9745,z],[25.592,.9745,z],[25.592,.961,z],[24.373,.961,z],0xae9065,FABRIC);
+  }
+  face([25.592,.9745,-12.839],[25.592,.9745,-11.465],[25.592,.961,-11.465],[25.592,.961,-12.839],0xae9065,FABRIC);
+  let prev;
+  for(let i=0;i<cuts.length;i++){
+    const t=cuts[i],z=-12.839+t*1.374;
+    const r=t*n,lo=Math.min(n-1,Math.floor(r));
+    const fall=drop[lo]+(drop[lo+1]-drop[lo])*(r-lo);
+    const point=(x,y,k=0)=>{
+      const p=[x,y,z+.016*k*k*Math.sin(16*t+.71*k)];
+      p.fabricUv=[(z+12.839)*.771,(25.592-x+.9745-y)*.77];
+      p.flex=.077*k*k;
+      return p;
+    };
+    const edge=k=>{
+      const w=.026*Math.sin(27*t+1.41+k*.78)+.012*Math.cos(18*t+.81-k*.43);
+      return point(24.356+.027*k+(.16+.84*k)*w,.9745-fall*k,k);
+    };
+    const row=[point(25.592,.9745),point(24.373,.9745)];
+    if(!software)row.push(point(24.362,.97),edge(.044),edge(.263));
+    row.push(edge(.572),edge(.823),edge(.853),edge(1));
+    if(i){
+      const offset=Math.min(t,1-cuts[i-1]);
+      for(let j=1;j<row.length;j++){
+        const side=offset>.0371&&offset<.059;
+        const cord=offset>.0211&&offset<.029;
+        const hem=j===row.length-2;
+        const tone=side||hem?0x966345:cord?0x966f40:0xc2aa82;
+        face(prev[j-1],prev[j],row[j],row[j-1],tone,FABRIC);
+      }
+      if(!software&&i%3!==0){
+        const along=u=>add(mul(prev.at(-1),1-u),mul(row.at(-1),u));
+        for(const a of [.13,.442,.734]){
+          const p=along(a),q=along(a+.066);
+          const f=add(p,[.002*Math.sin(i),-.015-.009*Math.cos(i*23.27+a),.006]);
+          p.flex=q.flex=f.flex=.077;
+          face(p,f,q,null,0xae9065,FABRIC);
+        }
+      }
+    }
+    prev=row;
+  }
+}
+
 function chapelContents(api){
   const {layer,box,rod,beam,face,block,shadow,halo,shaft,rand,pick,book,candle,fragments,cloth,strand}=api;
   layer('Chapel · walnut pews and rood screen',1);
@@ -1743,25 +1797,93 @@ function chapelContents(api){
     const old=split?width*.72:width;
     const frame=pick([0x70412a,0x603824,0x693822,0x634028]);
     const front=pick([0x896043,0x805034,0x825636]);
-    part(.061,.55,0,.454,.085,width,front);
-    part(.062,.502,0,.369,.109,width-.096,frame);
+    // Rails are milled continuously along the grain. A shared UV basis on
+    // both cheeks keeps all cuts through a curved section on the same board.
+    function mill(v,d,profile,colour){
+      const P=(j,top,k,cheek=false)=>{
+        const u=profile[j][0],y=profile[j][top],q=p(u,y,v+k*d*.5);
+        if(cheek){
+          q.normal=[s*k,0,c*k];
+          q.fabricUv=[x*.134+u/1.76,y/.784];
+        }else{
+          const a=profile[Math.max(0,j-1)],b=profile[Math.min(profile.length-1,j+1)];
+          const h=b[top]-a[top],w=b[0]-a[0];
+          q.normal=mul(unit([-c*h,w,s*h]),top===2?1:-1);
+          q.fabricUv=d>.5?[(z+v+k*d*.5)/2.1,u/.75]:[(x+u)/1.77,(z+v+k*d*.5)/.746];
+        }
+        return q;
+      };
+      for(let j=1;j<profile.length;j++){
+        const a=j-1;
+        face(P(a,2,-1),P(a,2,1),P(j,2,1),P(j,2,-1),colour,TIMBER,1.06);
+        face(P(a,1,-1),P(j,1,-1),P(j,1,1),P(a,1,1),colour,TIMBER,.641);
+        for(const k of [-1,1]){
+          const A=k>0?a:j,B=k>0?j:a;
+          face(P(A,1,k,true),P(B,1,k,true),P(B,2,k,true),P(A,2,k,true),colour,TIMBER,.859);
+        }
+      }
+      const j=profile.length-1;
+      const end=(i,t,k)=>p(profile[i][0],profile[i][t],v+k*d*.5);
+      face(end(0,1,-1),end(0,1,1),end(0,2,1),end(0,2,-1),colour);
+      face(end(j,1,-1),end(j,2,-1),end(j,2,1),end(j,1,1),colour);
+    }
+    const seat=api.software?[[-.162,.476,.594],[.241,.476,.594],[.287,.506,.568]]:
+      [[-.162,.469,.595],[.212,.469,.595],[.258,.485,.592],[.283,.509,.58],[.291,.524,.558]];
+    mill(0,width-.055,seat,front);
     part(-.194,.758,(old-width)*.5,.075,.627,old,frame,.126);
-    part(-.234,1.083,(old-width)*.5,.119,.099,old+.036,front,.126);
-    part(-.268,.842,(old-width)*.5,.029,.035,old+.01,0x986039,.126);
+    if(api.software)part(-.234,1.083,(old-width)*.5,.119,.099,old+.023,front,.126);
+    else mill((old-width)*.5,old+.023,[[-.309,1.055,1.097],[-.291,1.039,1.121],
+      [-.256,1.026,1.14],[-.195,1.043,1.137],[-.162,1.061,1.115],[-.155,1.078,1.105]],front);
+    part(-.248,.842,(old-width)*.5,.036,.035,old+.01,0x986039,.126);
     // Ends have a tapered rail, broad stepped foot and a small recessed panel.
     for(const k of [-1,1]){
       const v=k*(width*.5-.057);
-      part(.014,.432,v,.414,.509,.105,frame);
+      part(-.003,.379,v,.337,.409,.105,frame);
       part(.012,.205,v,.576,.116,.147,frame);
       part(-.166,.661,v,.19,.834,.11,frame,.119);
-      part(.086,.772,v,.422,.206,.11,front,.118);
-      part(.047,.906,v,.474,.083,.15,front,.281);
+      const cheek=api.software?[[-.12,.565,.821],[.213,.653,.894]]:
+        [[-.123,.55,.813],[.094,.568,.847],[.125,.699,.851],[.153,.745,.868],
+         [.222,.781,.878],[.255,.82,.872]];
+      const palm=api.software?[[-.18,.759,.845],[.222,.856,.963],[.306,.89,.939]]:
+        [[-.182,.758,.838],[-.131,.767,.852],[.116,.818,.938],[.202,.849,.958],
+         [.254,.859,.954],[.294,.871,.941],[.311,.895,.918]];
+      mill(v,.114,cheek,frame);
+      mill(v,.157,palm,front);
       part(-.217,1.087,v,.175,.094,.145,front);
-      part(.023,.452,v+k*.053,.252,.237,.016,0x482f21);
+      // The recessed plaque and pegs sit on the overhanging end, not the
+      // aisle. Worn copper is intentionally dull in the shadow of the rail.
+      const inlay=(u,y,r=.0543)=>p(u,y,v+k*r);
+      const inset=(u,b,w,h,r,fill)=>face(inlay(u-w,b,r),inlay(u+w,b,r),
+                                          inlay(u+w,b+h,r),inlay(u-w,b+h,r),fill);
+      if(api.software){
+        inset(.017,.285,.128,.267,.0537,0x442718);
+        inset(.017,.302,.109,.154,.0565,0x70412a);
+        face(inlay(-.092,.455,.0566),inlay(.126,.455,.0566),inlay(.017,.539,.0566),null,0x70412a);
+      }else{
+        part(.017,.4185,v+k*.0551,.256,.267,.008,0x442718);
+        const arch=[[-.108,.301],[.108,.301],[.108,.412],[.088,.458],[.048,.503],
+                    [0,.535],[-.048,.503],[-.088,.458],[-.108,.412]];
+        const cut=([u,y],edge=1)=>{
+          const a=.017+u*edge,b=.406+(y-.406)*edge;
+          const q=inlay(a,b,.0596+.035*(1-edge));
+          q.normal=[s*k,0,c*k];q.fabricUv=[(a+x)*.54,b/.674];return q;
+        };
+        for(let i=0;i<arch.length;i++){
+          const a=arch[i],b=arch[(i+1)%arch.length];
+          face(cut(a),cut(b),cut(b,.884),cut(a,.884),i<4?0x865230:0x75462a);
+          face(cut(a,.884),cut(b,.884),cut([0,.406],.884),null,0x60381f);
+        }
+        for(const [u,y,r] of [[-.19,.719,.0575],[.101,.708,.0596]]){
+          const pt=(a,d)=>inlay(u+.014*Math.cos(a),y+.014*Math.sin(a),d);
+          for(let m=0;m<8;m++){
+            face(pt(m*TAU/8,r),pt((m+1)*TAU/8,r),inlay(u,y,r+.005),null,
+                 m<4?0x8b6343:0x5c4331,METAL);
+          }
+        }
+      }
     }
     if(width>3.64)part(.031,.337,0,.385,.392,.117,frame);
     if(!split&&rand()<.43){
-      const o=p(-.339,.720,0);
       part(-.333,.703,0,.19,.046,width*.726,TRIM);
       part(-.41,.773,0,.037,.157,width*.726,TRIM);
       for(let index=0;index<4;index++){
@@ -1824,8 +1946,7 @@ function chapelContents(api){
   }
   shadow(25,.198,-12,1.074,2.373,.756);
   block(24.408,25.592,-13.581,-10.419,false);
-  box(24.982,.968,-12.152,1.22,.013,1.374,0xc1aa88,FABRIC);
-  cloth([24.365,.966,-12.828],[0,0,1.364],.436,.026,1.41,0xbaa17f,.27);
+  altarRunner(api);
   for(const s of [-1,1]){
     candle(25.039,.962,-12+s*1.184,rand(.173,.337));
     candle(25.226,.962,-12+s*1.32,rand(.126,.261));

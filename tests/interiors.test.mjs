@@ -659,3 +659,24 @@ test('reflected daylight models the enamel, upholstery and hymnals without a glo
     assert.ok(facing>back*1.35,JSON.stringify({t,x,y,z,facing,back}));
   }
 });
+
+test('the linen runner is continuous over the front arris and the carved aisle stays clear',()=>{
+  for(const {rooms} of [high,basic]){
+    const chapel=rooms.find(g=>g.userData.area==='chapel');
+    const read=(x,y,z,dx,dy,dz,d)=>{
+      const r=new THREE.Raycaster(new THREE.Vector3(x,y,z),new THREE.Vector3(dx,dy,dz),0,d);
+      return r.intersectObject(chapel,true).filter(o=>o.object.geometry.attributes.roomTile);
+    };
+    for(let i=0;i<15;i++){
+      const z=-12.81+.093*i;
+      const top=read(24.517,1.02,z,0,-1,0,.1)[0];
+      const edge=read(24.294,.888,z,1,0,0,.167)[0];
+      for(const h of [top,edge])assert.equal(h.object.geometry.attributes.roomTile.getX(h.face.a),6);
+      assert.ok(Math.abs(top.point.y-.9745)<.00001);
+      assert.ok(edge.point.x<24.417);
+    }
+    for(const z of [-13.074,-12.946,-11.072,-10.995]){
+      for(const y of [.418,.942])assert.equal(read(7.378,y,z,1,0,0,14.381).length,0);
+    }
+  }
+});

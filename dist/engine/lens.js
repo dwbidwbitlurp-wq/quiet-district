@@ -1,13 +1,19 @@
-import {localAir,roomAt} from '../atmosphere/math.js';
+import {localAir,roomAt,smooth} from '../atmosphere/math.js';
 // Smooth transitions over several metres prevent exposure jumps at doors.
-function balance(position) {
+function balance(position,q) {
   const {x,z}=position;
   const air=localAir(x,z);
-  const district=Math.max(air.street*.96,air.alley*.84,
+  // Anticipate a doorway when looking through it. Extract the camera's
+  // forward vector directly: matrixWorld can still describe the last frame.
+  const north=q?1-2*(q.x*q.x+q.y*q.y):0;
+  const east=q?-2*(q.x*q.z+q.w*q.y):0;
+  const alley=Math.max(air.alley,roomAt(x,z,-16.3,-9.6,-7.2,-1.35,1.55)*smooth(.28,.83,north));
+  const chapel=Math.max(air.chapel,roomAt(x,z,5.25,9.3,-15.4,-8.6,1.84)*smooth(.26,.88,east));
+  const district=Math.max(air.street*.96,alley*.84,
     roomAt(x,z,-23,-7,-20.4,-1.7,4.2)*.75,
     roomAt(x,z,-9,10,-12,14,7)*.53);
-  const interior=Math.max(air.hall,air.chapel*.95);
-  return [district,interior,air.park*(1-air.grove),Math.max(air.clearing,air.grove),air.alley,air.chapel,air.clearing];
+  const interior=Math.max(air.hall,chapel*.95);
+  return [district,interior,air.park*(1-air.grove),Math.max(air.clearing,air.grove),alley,chapel,air.clearing];
 }
 
 /*
@@ -25,11 +31,12 @@ void main(){
 export const BRIGHT_FRAGMENT = `
 uniform sampler2D image;
 uniform vec2 pixel;
+uniform vec2 kneeRange;
 varying vec2 vUV;
 vec3 highlight(vec2 offset){
   vec3 c = texture2D(image,vUV+offset*pixel).rgb;
   float y = dot(c,vec3(.2126,.7152,.0722));
-  float knee = smoothstep(.60,1.34,y);
+  float knee = smoothstep(kneeRange.x,kneeRange.y,y);
   return min(c,vec3(3.8))*knee;
 }
 void main(){
@@ -60,7 +67,7 @@ uniform vec2 nearFar;
 uniform vec2 plane;
 uniform vec4 strength;
 uniform vec4 region;
-uniform vec3 accent;
+uniform vec4 accent;
 uniform vec4 optical;
 varying vec2 vUV;
 
@@ -131,7 +138,8 @@ void main(){
   if(dot(n,p)>0.) n=-n;
   if(z<24. && strength.x>0.)color*=1.-strength.x*ambientContact(p,n,z);
   vec3 haze=texture2D(glow,vUV).rgb;
-  color+=haze*vec3(1.,.945,.862)*strength.y;
+  float halo=1.-accent.w*smoothstep(.35,.76,metric(color));
+  color+=haze*vec3(1.,.945,.862)*(strength.y*halo);
   #endif
   // The thin mist starts behind the animal. Reconstruct the far field
   // with the exact missing optical depth, retaining the distant skyline.
@@ -161,7 +169,7 @@ void main(){
   c=mix(c,vec3(dot(c,vec3(.2126,.7152,.0722))),region.x*.033+region.z*.068);
   // A cool green reflection over water and the warm shadow of old timber.
   c+=bell*region.z*vec3(-.008,.000,.024);
-  c+=bell*accent.x*vec3(.034,.009,.025);
+  c+=bell*accent.x*vec3(.018,.012,.033);
   c*=1.-accent.x*.042*smoothstep(.42,.88,y);
   c*=mix(vec3(1.),vec3(.99,.88,.84),region.y*(1.-smoothstep(.55,.93,y)));
   c*=1.-(.22*region.y+.44*region.w)*(1.-smoothstep(.095,.46,y));
@@ -171,7 +179,20 @@ void main(){
   vec2 edge=2.*vUV-1.;
   float ivy=smoothstep(.15,.80,dot(edge,edge));
   c*=1.-accent.z*(.21+.42*ivy)*(1.-smoothstep(.075,.32,y));
+  // Backlit blades in the foreground keep their dark side against the
+  // opening. Distant trees and the animal retain their own mist and hue.
+  float blades=accent.w*(1.-smoothstep(.76,2.53,z))*(1.-smoothstep(.36,.79,y));
+  c*=1.-blades*(.22+.31*ivy);
+  c*=mix(vec3(1.),vec3(1.06,.928,1.04),blades);
   c*=1.-accent.y*.064;
+  // Ease the white point when looking out through an opening. A bounded
+  // shoulder protects the detail in dirty glass without clipping the sun.
+  float lit=dot(c,vec3(.2126,.7152,.0722));
+  float over=max(0.,lit-.705);
+  float excess=over*(1.-inversesqrt(1.+over*over*28.));
+  c*=1.-region.y*excess/max(.70,lit);
+  const vec3 matte=vec3(.995,.94,.88);
+  c*=mix(vec3(1.),matte,region.y*(1.-smoothstep(.23,.66,y)));
   c*=1.-region.z*.18*(1.-smoothstep(.14,.41,y));
   float mapped=dot(c,vec3(.2126,.7152,.0722));
   float top=max(c.r,max(c.g,c.b));
@@ -206,13 +227,15 @@ export function createLens(ctx) {
     const material=(fragmentShader,uniforms,toneMapped=false)=>new T.ShaderMaterial({
       vertexShader:SCREEN_VERTEX, fragmentShader, uniforms, depthTest:false,depthWrite:false,toneMapped
     });
-    const pass=new T.Mesh(tri,material(BRIGHT_FRAGMENT,{image:{value:null},pixel:{value:new T.Vector2()}}));
+    const pass=new T.Mesh(tri,material(BRIGHT_FRAGMENT,{
+      image:{value:null},pixel:{value:new T.Vector2()},kneeRange:{value:new T.Vector2()}
+    }));
     const bright=pass.material;
     const blur=material(BLUR_FRAGMENT,{image:{value:null},axis:{value:new T.Vector2()}});
     const result=material(LENS_FRAGMENT,{
       image:{value:null},glow:{value:null},depthImage:{value:null},
       pixel:{value:new T.Vector2()},nearFar:{value:new T.Vector2()},
-      plane:{value:new T.Vector2()},accent:{value:new T.Vector3()},optical:{value:new T.Vector4()},
+      plane:{value:new T.Vector2()},accent:{value:new T.Vector4()},optical:{value:new T.Vector4()},
       region:{value:new T.Vector4()},strength:{value:new T.Vector4(1,.11,1,1)}
     },true);
     result.blendSrc=T.SrcAlphaFactor;result.blendDst=T.OneMinusSrcAlphaFactor;
@@ -258,14 +281,15 @@ export function createLens(ctx) {
         result.uniforms.pixel.value.set(1/w,1/h);
       }
       renderer.setRenderTarget(source);
-      const [district,inside,park,grove,alley,chapel,clearing]=balance(camera.position);
+      const [district,inside,park,grove,alley,chapel,clearing]=balance(camera.position,camera.quaternion);
       // Fog mixes in linear HDR here rather than the direct frame's display
       // space. Preserve contrast before the tone mapper compresses the sky.
       const fog=scene.fog;
+      const mist=ctx.air?.mist||0;
       const density=fog?.density;
       if(density>0&&fog.color){
         const base=density*(1-.096*district-.055*clearing);
-        const near=base*(1-.32*(ctx.air?.mist||0));
+        const near=base*(1-.30*mist);
         const c=fog.color;
         result.uniforms.optical.value.set(c.r,c.g,c.b,base*base-near*near);
         fog.density=near;
@@ -273,6 +297,10 @@ export function createLens(ctx) {
       try{renderer.render(scene,camera);}
       finally{if(density>0)fog.density=density;}
       if(!compact){
+        // Find the softer rim at an ivy opening without lifting the bright
+        // sky itself or changing the number of draws and texture taps.
+        const scatter=Math.max(mist,alley*.79,chapel*.53);
+        bright.uniforms.kneeRange.value.set(.60-.421*scatter,1.34-.48*scatter);
         renderer.setRenderTarget(light);
         pass.material=bright;
         renderer.render(screen,camera2D);
@@ -293,8 +321,8 @@ export function createLens(ctx) {
       result.uniforms.nearFar.value.set(camera.near,camera.far);
 
       result.uniforms.region.value.set(district,inside,park,grove);
-      result.uniforms.accent.value.set(alley,chapel,clearing);
-      result.uniforms.strength.value.set(1,.087,edge,weight);
+      result.uniforms.accent.value.set(alley,chapel,clearing,mist);
+      result.uniforms.strength.value.set(1,.087+.013*mist,edge,weight);
       renderer.setRenderTarget(null);
       if(weight===1){renderer.render(screen,camera2D);return;}
       // Running average of the tone-mapped exposures directly on the

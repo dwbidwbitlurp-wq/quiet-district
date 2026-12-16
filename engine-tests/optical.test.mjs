@@ -217,3 +217,62 @@ test('an interrupted photograph restores projection, fog and clearing before the
   assert.equal(ctx.scene.fog.density,fog);
   assert.equal(ctx.renderer.autoClear,true);
 });
+
+test('doorway exposure tracks orientation without reading a stale camera matrix',()=>{
+  const {ctx,lens,calls}=makeOptics();
+  const turn=(x,z,yaw,pitch=0)=>{
+    ctx.camera.position.set(x,1.64,z);
+    ctx.camera.rotation.set(pitch,yaw,0,'YXZ');
+    // No updateMatrixWorld: pre-render balance runs before Three updates it.
+    lens.render();
+    const out=calls.at(-1).material.uniforms;
+    const values=[...out.accent.value.toArray(),...out.region.value.toArray()];
+    calls.length=0;
+    assert.ok(values.every(x=>Number.isFinite(x)&&x>=0&&x<=1));
+    return values;
+  };
+  const alley=turn(-12.06,-3.96,.49673,.11088);
+  assert.ok(alley[0]>.98&&alley[1]===0);
+  assert.equal(turn(-12.06,-3.96,Math.PI)[0],0);
+  assert.equal(turn(-12.06,-3.96,0,Math.PI*.49)[0],0);
+  const chapel=turn(6.9,-10.53,-1.13377,.04296);
+  assert.ok(chapel[1]>.95&&chapel[0]===0);
+  assert.ok(turn(6.9,-10.53,Math.PI/2)[1]<.5);
+  for(const [x,z] of [[0,32],[-3,-7],[-13,-28],[5,-38],[21,-16]]){
+    assert.deepEqual(turn(x,z,0),turn(x,z,Math.PI));
+  }
+  for(const [x,z] of [[-12.06,-3.96],[6.9,-10.53]]){
+    let previous=turn(x,z,0);
+    for(let i=1;i<=360;i++){
+      const values=turn(x,z,Math.PI*i/180);
+      assert.ok(values.every((v,k)=>Math.abs(v-previous[k])<.045));
+      previous=values;
+    }
+  }
+  lens.dispose();
+});
+
+test('high uses the same glow buffers across thresholds and only veils an actual opening',()=>{
+  const {ctx,lens,calls,observed}=makeOptics();
+  ctx.quality='high';ctx.air={mist:0};
+  function glow(x,z,mist=0) {
+    ctx.air.mist=mist;
+    ctx.camera.position.set(x,1.64,z);
+    lens.render();
+    assert.equal(calls.length,5);
+    assert.equal(observed.size,3);
+    const range=calls[1].material.uniforms.kneeRange.value.clone();
+    const accent=calls[4].material.uniforms.accent.value;
+    assert.equal(accent.w,mist);
+    assert.ok(range.x>0&&range.x<range.y);
+    calls.length=0;
+    return range.x;
+  }
+  const cloudy=glow(0,32);
+  assert.equal(cloudy,glow(4,-37,0));
+  assert.ok(glow(-12,-4)<cloudy);
+  const half=glow(4,-37,.5);
+  assert.ok(glow(4,-37,1)<half&&half<cloudy);
+  assert.equal(glow(0,32),cloudy);
+  lens.dispose();
+});

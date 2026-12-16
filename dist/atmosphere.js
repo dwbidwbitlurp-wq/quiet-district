@@ -113,7 +113,7 @@ export function buildAtmosphere(ctx) {
     // the footbridge. Keep the warm room and the glade's mist independent.
     const bank=smooth(-29,-40,p.z)*smooth(1,-6,p.x)*(1-a.hall);
     const day=.01675-.004*a.street-.0043*a.park-.0026*bank;
-    fog.density=clamp(day+a.grove*.0039-inside*.0047+.0162*a.mist,.008,.039);
+    fog.density=clamp(day+a.grove*.0039-inside*.0047+.0123*a.mist,.008,.039);
     sky.update(t,a);
     motes.update(t,a);
     swifts.update(t);

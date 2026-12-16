@@ -4,16 +4,48 @@
  */
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const closestPower=x=>2**Math.round(Math.log2(x));
-function workCanvas(w,h) {
-  if(typeof OffscreenCanvas!=='undefined')return new OffscreenCanvas(w,h);
-  const c=document.createElement('canvas');c.width=w;c.height=h;return c;
+// A browser may expose the OffscreenCanvas constructor but not a usable
+// 2D context. Prefer its readback path, then try a detached DOM canvas.
+// When the backing store will not fit, halve both dimensions, retaining
+// the aspect ratio and the power-of-two address masks used by the sampler.
+// Never retry a blocked read or change the source image in place.
+function withSurface(w,h,minimum,draw){
+  let cause;
+  while(true){
+    for(let useDOM=0;useDOM<2;useDOM++){
+      let canvas,c;
+      try{
+        if(useDOM){
+          if(typeof document==='undefined')continue;
+          canvas=document.createElement('canvas');
+          canvas.width=w;canvas.height=h;
+        }else{
+          if(typeof OffscreenCanvas!=='function')continue;
+          canvas=new OffscreenCanvas(w,h);
+        }
+        c=canvas.getContext('2d',{willReadFrequently:true});
+        if(!c||c.isContextLost?.())continue;
+        const output=draw(c,canvas,w,h);
+        if(!c.isContextLost?.())return output;
+      }catch(error){
+        if(error?.name==='SecurityError'||(c&&!c.isContextLost?.()&&
+          error?.name!=='RangeError'&&error?.name!=='InvalidStateError'))throw error;
+        cause=error;
+      }finally{
+        // Releasing large backing stores cannot wait for the next GC on a phone.
+        if(canvas)try{canvas.width=1;canvas.height=1;}catch{}
+      }
+    }
+    if(!minimum||Math.max(w,h)<=minimum)break;
+    w=Math.max(1,w>>1);h=Math.max(1,h>>1);
+  }
+  throw cause||new Error('No 2D texture readback surface');
 }
-function rawImage(image){
+function withPixels(image,draw){
   const {width:w,height:h,data}=image;
-  const canvas=workCanvas(w,h);
-  try{
-    const c=canvas.getContext('2d',{willReadFrequently:true});
-    const ready=c.createImageData(w,h), dst=ready.data,channels=data.length/(w*h);
+  if(!data||typeof data==='function')return draw(image);
+  return withSurface(w,h,0,(c,canvas)=>{
+    const ready=c.createImageData(w,h),dst=ready.data,channels=data.length/(w*h);
     const mul=data instanceof Float32Array?255:1;
     for(let i=0,k=0;i<dst.length;i+=4,k+=channels){
       dst[i]=data[k]*mul;
@@ -21,14 +53,9 @@ function rawImage(image){
       dst[i+2]=data[k+(channels>2?2:0)]*mul;
       dst[i+3]=channels>3?data[k+3]*mul:255;
     }
-    c.putImageData(ready,0,0);return canvas;
-  }catch(error){releaseCanvas(canvas);throw error;}
-}
-// A mobile browser can defer releasing backing stores long after these
-// canvases become unreachable. Keep at most two scratch surfaces live.
-// Never resize an incoming atlas, game canvas, or caller-owned texture.
-function releaseCanvas(canvas){
-  if(canvas){canvas.width=1;canvas.height=1;}
+    c.putImageData(ready,0,0);
+    return draw(canvas);
+  });
 }
 // A decoded RGBA atlas may itself be the emergency replacement for a
 // missing WebP. Do not send it straight back through another canvas when
@@ -82,19 +109,12 @@ function readPyramid(image,limit,cutout,levelsMax=9) {
   const scale=Math.min(1,limit/Math.max(image.width,image.height));
   const w=clamp(closestPower(image.width*scale),1,limit);
   const h=clamp(closestPower(image.height*scale),1,limit);
-  const canvas=workCanvas(w,h);
-  let src=image;
-  try {
-    if(image.data&&typeof image.data!=='function')src=rawImage(image);
-    const c=canvas.getContext('2d',{willReadFrequently:true});
+  return withPixels(image,source=>withSurface(w,h,256,(c,_,W,H)=>{
     c.imageSmoothingEnabled=true;c.imageSmoothingQuality='medium';
-    c.drawImage(src,0,0,w,h);
-    const texels=c.getImageData(0,0,w,h).data;
-    return levelsFrom(new Uint32Array(texels.buffer,texels.byteOffset,w*h),w,h,cutout,levelsMax);
-  }finally{
-    if(src!==image)releaseCanvas(src);
-    releaseCanvas(canvas);
-  }
+    c.drawImage(source,0,0,W,H);
+    const texels=c.getImageData(0,0,W,H).data;
+    return levelsFrom(new Uint32Array(texels.buffer,texels.byteOffset,W*H),W,H,cutout,levelsMax);
+  }));
 }
 export function textureBank(compact=false){
   const cache=new WeakMap(),atlasCache=new WeakMap();
@@ -142,19 +162,19 @@ export function textureBank(compact=false){
     if(!source?.width||!source?.height||unreadable.has(source))return null;
     if(atlasCache.has(source))return atlasCache.get(source);
     try {
-      const roomBank=[],sw=source.width/4,sh=source.height/4;
-      const canvas=workCanvas(256,256);
-      try {
-        const c=canvas.getContext('2d',{willReadFrequently:true});
+      const sw=source.width/4,sh=source.height/4;
+      const roomBank=withSurface(256,256,128,(c,_,w,h)=>{
+        const tiles=[];
         c.imageSmoothingEnabled=true;c.imageSmoothingQuality='medium';
         for(let i=0;i<16;i++){
-          if(i)c.clearRect(0,0,256,256);
-          c.drawImage(source,(i%4+1/48)*sw,((i>>2)+1/48)*sh,sw*23/24,sh*23/24,0,0,256,256);
-          const texels=c.getImageData(0,0,256,256).data;
-          const levels=levelsFrom(new Uint32Array(texels.buffer,texels.byteOffset,256*256),256,256,false,9);
-          roomBank.push(levels);
+          if(i)c.clearRect(0,0,w,h);
+          c.drawImage(source,(i%4+1/48)*sw,((i>>2)+1/48)*sh,sw*23/24,sh*23/24,0,0,w,h);
+          const texels=c.getImageData(0,0,w,h).data;
+          const levels=levelsFrom(new Uint32Array(texels.buffer,texels.byteOffset,w*h),w,h,false,9);
+          tiles.push(levels);
         }
-      }finally{releaseCanvas(canvas);}
+        return tiles;
+      });
       for(const group of roomBank)for(const level of group)bytes+=level.data.byteLength;
       atlasCache.set(source,roomBank);images++;
       return roomBank;

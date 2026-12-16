@@ -239,6 +239,41 @@ test('software quality and photo caps are physically distinct and independent of
   renderer.dispose();
 });
 
+test('a constrained preview keeps its framing through orientation, quality and photo changes',()=>{
+  let limit=110000,cost=0,rejected=0;
+  const canvas={style:{},getContext(){
+    return {
+      createImageData(w,h){
+        cost++;
+        if(w*h>limit){rejected++;throw new RangeError('temporary image budget');}
+        return {data:new Uint8ClampedArray(w*h*4)};
+      },putImageData(image){canvas.count=image.data.length;}
+    };
+  }};
+  const renderer=createSoftwareRenderer(canvas,T);
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,390/844,.05,480);
+  scene.add(camera);
+  const ctx={scene,settings:{quality:'high'},mode:'play'};
+  renderer.setSize(390,844,true);renderer.prepare(ctx);
+  function check(w,h){
+    const count=canvas.width*canvas.height;
+    assert.ok(count<=limit&&count>limit*.54);
+    assert.ok(Math.abs((canvas.width/canvas.height)/(w/h)-1)<.008);
+    assert.equal(canvas.count,count*4);
+  }
+  renderer.render(scene,camera);check(390,844);
+  assert.ok(rejected>0);
+  camera.aspect=844/390;camera.updateProjectionMatrix();renderer.setSize(844,390,true);
+  ctx.mode='photo';renderer.render(scene,camera);check(844,390);
+  const requests=cost;
+  renderer.render(scene,camera);assert.equal(cost,requests,'retried every frame');
+  assert.deepEqual(canvas.style,{width:'844px',height:'390px'});
+  ctx.mode='play';ctx.settings.quality='low';renderer.render(scene,camera);check(844,390);
+  limit=400000;ctx.settings.quality='high';renderer.render(scene,camera);
+  assert.ok(canvas.width*canvas.height>300000,'a temporary failure became permanent');
+  renderer.dispose();
+});
+
 test('compact and full room floor fields preserve sunlit windows and furniture shadows',async()=>{
   const {bakeFloors,floorGain}=await import('../dist/software/floor.js');
   const {makeWorld}=await import('./world.mjs');
@@ -294,6 +329,17 @@ test('shutter uses a separate surface; a failed large allocation preserves the a
     // The software colour transform can round pure red down by one step.
     assert.ok((shot.pixels[0]&255)>=254&&(shot.pixels[0]>>>8&65535)===0);
     assert.equal(ctx.elapsed,12);
+    for(const mode of ['unavailable','lost','error']){
+      const temporary=canvas();
+      globalThis.document.createElement=()=>temporary;
+      const context=temporary.getContext();
+      context.isContextLost=()=>mode==='lost'&&!!temporary.pixels;
+      if(mode==='error')context.createImageData=()=>{throw new RangeError('still image budget');};
+      temporary.getContext=()=>mode==='unavailable'?null:context;
+      assert.equal(renderer.captureFrame(scene,camera),null);
+      assert.equal(temporary.width*temporary.height,1);
+      assert.deepEqual([target.width,target.height,target.pixels,renderer.info.render.frame],old);
+    }
     globalThis.document.createElement=()=>{throw new RangeError('canvas budget');};
     assert.equal(renderer.captureFrame(scene,camera),null);
     assert.deepEqual([target.width,target.height,target.pixels,renderer.info.render.frame],old);
@@ -477,6 +523,74 @@ test('temporary mip canvases are released without touching source textures or a 
   }
 });
 
+test('a missing or lost offscreen 2D context falls back without changing an input or retaining the backing stores',async()=>{
+  const {textureBank}=await import('../dist/software/surface.js');
+  const old=Object.getOwnPropertyDescriptor(globalThis,'OffscreenCanvas');
+  const doc=Object.getOwnPropertyDescriptor(globalThis,'document');
+  const surfaces=[],attempts=[];
+  const describe=(width,height,dom)=>({
+    width,height,getContext(type){
+      assert.equal(type,'2d');attempts.push([dom,this.width,this.height]);
+      if(!dom&&failure==='missing')return null;
+      if(!dom&&failure==='constructor')throw new Error('partial canvas support');
+      if(failure==='fixed'&&this.width>maximum)return null;
+      let lost=false;
+      return {
+        isContextLost:()=>lost,
+        drawImage(){},clearRect(){},
+        getImageData:(x,y,w,h)=>{
+          if(failure==='blocked')throw new DOMException('unsafe source','SecurityError');
+          if(failure==='lost'&&!dom)lost=true;
+          if(failure==='read'&&w>maximum)throw new RangeError('scratch surface too large');
+          return {data:new Uint8ClampedArray(w*h*4).fill(lost?0:171)};
+        }
+      };
+    }
+  });
+  let maximum=256,failure='missing';
+  function make(w,h,dom){const surface=describe(w,h,dom);surfaces.push(surface);return surface;}
+  const dimensions=()=>surfaces.every(c=>c.width===1&&c.height===1);
+  try{
+    globalThis.OffscreenCanvas=class {constructor(w,h){return make(w,h,false);}};
+    globalThis.document={createElement(type){assert.equal(type,'canvas');return make(1,1,true);}};
+    for(failure of ['missing','constructor','lost','fixed','read']){
+      const bank=textureBank(),image={width:1024,height:512};
+      attempts.length=0;
+      const levels=bank.get({image});
+      assert.ok(levels);
+      assert.equal(levels[0].data[0],0xabababab);
+      assert.equal(levels[0].w,attempts.length===2?1024:256);
+      assert.equal(levels[0].h,levels[0].w/2);
+      assert.ok(dimensions()&&image.width===1024&&image.height===512);
+      assert.deepEqual(attempts.map(([dom])=>dom),['fixed','read'].includes(failure)
+        ?[false,true,false,true,false]:[false,true]);
+      assert.equal(bank.get({image}),levels);
+      maximum=128;
+      const atlas=bank.getRoomBank({image:{width:1536,height:1536}});
+      assert.equal(atlas.length,16);
+      for(const tile of atlas){
+        assert.equal(tile[0].w,['fixed','read'].includes(failure)?128:256);
+        assert.equal(tile[0].data[0],0xabababab);
+      }
+      maximum=256;
+      assert.deepEqual(bank.warnings,[]);
+      assert.equal(bank.stats.images,2);
+      assert.ok(dimensions());
+    }
+    const bank=textureBank(),texture={image:{width:1024,height:512}};
+    failure='blocked';attempts.length=0;
+    assert.equal(bank.get(texture),null);
+    assert.equal(bank.getRoomBank(texture),null);
+    assert.equal(attempts.length,1,'an access denial must not be retried');
+    assert.equal(bank.warnings.length,1);
+    assert.match(bank.warnings[0],/SecurityError/);
+    assert.ok(dimensions());
+  }finally{
+    if(old)Object.defineProperty(globalThis,'OffscreenCanvas',old);else delete globalThis.OffscreenCanvas;
+    if(doc)Object.defineProperty(globalThis,'document',doc);else delete globalThis.document;
+  }
+});
+
 test('opaque mips average each channel independently, including 1D textures',async()=>{
   const {textureBank}=await import('../dist/software/surface.js');
   const bank=textureBank(true);
@@ -589,6 +703,55 @@ test('daylight, the shady arch and warm interiors have bounded, reversible displ
     assert.ok(current.every((v,k)=>Math.abs(v-previous[k])<=3));
     previous=current;
   }
+});
+
+test('the full exposure range keeps shadow detail monotone, and an aperture brighter than a wall',()=>{
+  const f=frame(256,1),camera=new T.PerspectiveCamera(.1,256,.05,580);
+  const scene={};f.sky={pixels:new Uint32Array(4).fill(0xffe6dcd8),width:2,height:2};
+  function shot(light,lens=true){
+    f.depth.fill(10);f.depth[255]=0;f.role.fill(TILE.noShade);
+    for(let i=0;i<256;i++)f.pixels[i]=0xff000000|i*65793;
+    finishLight(f,{scene,settings:{lens}},1.15*light/100);
+    return Array.from(f.pixels,c=>((c&255)*54+(c>>8&255)*183+(c>>16&255)*19)/256);
+  }
+  for(const [x,z,yaw=0] of [[0,32],[-13,-11],[7.085,-36.95],[-12,-46],[-12.17,-25.5],[6.9,-10.53,-1.13]]){
+    camera.position.set(x,1.64,z);camera.rotation.y=yaw;cameraFrame(f,camera,0,1,{});
+    const reference=shot(100),dim=shot(55);
+    assert.ok(dim[255]>205,'sky turned gray');
+    assert.ok(dim[219]>reference[219]*.90,'daylight was clipped');
+    assert.ok(dim[100]<reference[100]*.72,'no aperture response');
+    assert.ok(shot(55,false)[255]<166,'ungraded view changed');
+    let previous;
+    for(let i=50;i<=180;i++){
+      const ramp=shot(i);
+      for(let j=1;j<255;j++){
+        if(previous)assert.ok(ramp[j]>=previous[j],'raising exposure darkened a sample');
+        assert.ok(ramp[j]>=ramp[j-1]-.25&&ramp[j]-ramp[j-1]<6,'luminance discontinuity');
+      }
+      previous=ramp;
+    }
+    assert.deepEqual(shot(55),dim);assert.deepEqual(shot(100),reference);
+  }
+});
+
+test('portal grading follows a smooth turn and releases on looking back to the street',()=>{
+  const f=frame(1,1),camera=new T.PerspectiveCamera(54,1,.05,580);
+  camera.position.set(6.9,1.52,-10.53);
+  let previous,first;
+  function gray(yaw){
+    camera.rotation.y=yaw;cameraFrame(f,camera,0,1,{});
+    f.pixels[0]=0xff444444;f.depth[0]=1;f.role[0]=TILE.noShade;
+    finishLight(f,{scene:{},settings:{lens:true}},1.15);
+    return f.pixels[0]>>>8&255;
+  }
+  for(let i=0;i<=200;i++){
+    const current=gray(-i*.008);
+    if(!i)first=current;
+    else assert.ok(Math.abs(current-previous)<=2,'portal exposure jumps with orientation');
+    previous=current;
+  }
+  assert.ok(first>previous+7);
+  assert.equal(gray(0),first);
 });
 
 test('the atmospheric opening blends distant rooftops with the sky, not with the player',()=>{

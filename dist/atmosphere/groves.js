@@ -5,7 +5,7 @@ import {SPRITE as P} from './atlas.js';
 // A gap over the path at (4,-39) frames the clearing when approached from town.
 const trees = [
   // X, Z, height, crown radius, optional lean toward opening, Y
-  [6.68,24.3,4.76,1.94,-.13,.07],[-6.75,18.42,6.83,2.74,.56,.07],
+  [6.68,24.3,4.76,1.94,-.13,.07],[-6.75,18.42,6.83,2.74,.56,.07,'shaded'],
   [6.65,7.5,5.75,2.26,-.53,.07],[-6.82,3.8,5.54,2.35,.47,.07],
   // The fenced yard is deliberately marked as one big obstacle. Grow
   // a sapling inside it, its crown just visible above the service gate.
@@ -66,7 +66,7 @@ export function makeGroves(ctx,paint,wood) {
     }
     const tint=willow?[1.21,1.41,1.06]:pale?[1.1,1.29,1.15]:
       rand()<.48?[1,1,.86]:[1.15,1.06,.87];
-    const bright=pale?1.52:willow?1.92:a(.83,1.41);
+    const bright=pale?1.52:willow?1.92:a(.83,1.41)*(mode==='shaded'?.32:1);
     const type=rand()<.5?P.lime:P.oak;
     branch(trunk,far?5:12,pale?1.73:a(.74,1.17),.082);
     if(!far)for(let i=0;i<5;i++){
@@ -247,6 +247,56 @@ export function makeGroves(ctx,paint,wood) {
       }
     }
   }
+  // Ivy has found the cracked mortar at the alley corner.
+  // Clinging shoots run along the courses, then curl over the projecting
+  // coping. Keep the centre of the old painted inscription free of leaves.
+  function wallRunners(){
+    const rng=random(0xd5218872),a=(l,h)=>l+(h-l)*rng();
+    function runner(points,size,age){
+      const path=points.map(([z,y],i)=>{
+        const f=i/(points.length-1);
+        const x=-15.86+.145*smooth(4.6,5.73,y)+a(-.018,.032);
+        return [x,y,z,age*(1.-.81*f)];
+      });
+      branch(path,4,.86,.036,age>.012?0:1);
+      for(let j=1;j<path.length;j++){
+        const [x0,y0,z0]=path[j-1],[x1,y1,z1]=path[j];
+        const n=Math.ceil(Math.hypot(y1-y0,z1-z0)/.074);
+        for(let i=0;i<n;i++){
+          const side=i%2===0?1:-1,t=(i+a(.05,.83))/n;
+          const h=size*a(.74,1.33)*(1.-.28*j/path.length);
+          const x=mix(x0,x1,t)+a(.022,.056);
+          const y=mix(y0,y1,t)+a(-.023,.027);
+          const z=mix(z0,z1,t)+side*a(.012,.07);
+          const r=a(.34,1.47),c=Math.cos(r),s=Math.sin(r)*side;
+          const light=a(.9,1.56)*(1.+.13*Math.sin(y*3.94+z));
+          const tint=rng()<.13?[1.59,1.15,.59]:[1.16,1.04,.89];
+          card(P.ivyLeaf,x,y,z,h*c,h*c,-Math.PI*.5+a(-.39,.33),light,{
+            tall:true,wind:.12,level:i%4===0?2:i%3===0?1:0,nx:.86,ny:a(.26,.81),nz:-s*.38,
+            leanX:a(-.03,.095),leanZ:s*h,rise:h*s,tint,flip:i%2===0});
+        }
+      }
+    }
+    const vine=[
+      [-10.17,.08],[-10.21,.56],[-10.02,1.06],[-10.09,1.37],
+      [-9.88,1.76],[-9.94,2.1],[-9.79,2.55],[-9.86,2.92],
+      [-9.73,3.37],[-9.83,3.81],[-9.74,4.48],[-9.57,5.19],
+      [-9.47,5.46],[-9.16,5.7],[-8.75,5.86],[-8.32,5.81]
+    ];
+    runner(vine,.194,.019);
+    runner([vine[2],[-9.72,.87],[-9.48,.93],[-9.21,.81],[-8.89,.83],[-8.71,.56]],.13,.011);
+    runner([[-8.23,.04],[-8.16,.22],[-8.24,.39],[-8.19,.67],[-8.24,.89]],.126,.013);
+    runner([[-8.19,.67],[-8.09,.49],[-7.87,.41],[-7.62,.45],[-7.47,.31]],.093,.008);
+    runner([vine[5],[-9.77,2.24],[-9.62,2.61],[-9.56,2.92],[-9.44,3.27]],.136,.012);
+    runner([vine[8],[-9.54,3.71],[-9.41,4.01],[-9.48,4.32],[-9.21,4.63]],.16,.009);
+    runner([vine[10],[-9.32,4.72],[-9.19,5.14],[-9.03,5.27],[-8.76,5.47],[-8.16,5.52],[-7.87,5.31]],.16,.013);
+    for(const [z,y,w,h] of [
+      [-9.02,5.31,.84,.68],[-9.34,4.74,.56,.81],[-8.48,5.51,.59,.56],
+      [-9.89,3.74,.82,1.66],[-10.13,2.11,.57,1.54]
+    ])card(P.fringe,-15.736,y,z,w,h,-1.34,.83,{
+      tall:true,level:0,ny:.31,nx:1,wind:.18,hanging:true,leanX:.06,leanZ:-.16});
+  }
+
   function arch(){
     // Two limbs meet over the approach. This isn't a barrier: keep the
     // giraffe's head and the player's eye-line through the centre unobstructed.
@@ -271,7 +321,7 @@ export function makeGroves(ctx,paint,wood) {
     const rand=random(914),a=(l,h)=>l+rand()*(h-l);
     // Narrow second opening over the eastern edge of the crossing.
     // It keeps the animal's face in view when the player stands up.
-    const lift=x=>.9*Math.exp(-((x-6.23)**2)*2.65);
+    const lift=x=>1.03*Math.exp(-((x-6.23)**2)*2.65);
     for(let row=0;row<2;row++){
       const gapX=row?3.79:2.68;
       const n=row?24:26;
@@ -315,12 +365,20 @@ export function makeGroves(ctx,paint,wood) {
       tall:true,wind:.32,level:0,ny:.31,nz:1,hanging:true,leanX:.19});
     // Fine leaves shade the inner side of the fork, high enough to leave the
     // opening intact for both standing and crouched visitors.
+    card(P.fringe,5.11,3.09,-42.04,.56,.78,.13,.61,{
+      tall:true,wind:.27,level:0,ny:.31,nz:1,hanging:true,leanX:.14});
+    card(P.fringe,5.42,2.73,-40.95,.91,1.62,-.09,.49,{
+      tall:true,wind:.26,level:0,ny:.31,nz:1,hanging:true,leanX:.05});
     card(P.fringe,5.46,3.09,-42.07,.62,.75,-.24,.52,{
       tall:true,wind:.32,level:0,ny:.31,nz:1,hanging:true,leanX:.04});
     card(P.fringe,5.66,3.23,-42.04,.55,.72,.24,.63,{
       tall:true,wind:.37,level:0,ny:.32,nz:1,hanging:true,leanX:-.07,flip:true});
     card(P.vine,5.92,3.35,-42.10,.29,.71,.12,.58,{
       tall:true,wind:.34,level:0,ny:.31,nz:1,hanging:true,leanX:.055,flip:true});
+    card(P.fringe,6.20,1.79,-38.81,.59,1.74,-.08,.38,{
+      tall:true,wind:.25,level:0,ny:.31,nz:1,hanging:true,leanX:.064});
+    card(P.vine,6.35,1.63,-38.71,.34,1.89,.34,.47,{
+      tall:true,wind:.22,level:0,ny:.31,nz:1,hanging:true,leanX:-.2});
     card(P.vine,5.65,1.89,-41.20,.26,1.58,-.14,.47,{
       tall:true,wind:.23,level:0,ny:.31,nz:1,hanging:true,leanX:.09,leanZ:.04});
     card(P.fringe,5.58,2.38,-41.32,.37,1.06,.17,.46,{
@@ -420,7 +478,9 @@ export function makeGroves(ctx,paint,wood) {
     // Outside the retaining bank: frame, but never block, the distant trail.
     tree(-16.98,-75.5,8.63,4.26,.15,0,'far');
     tree(-11.68,-80.33,10.76,4.01,-.25,0,'far');
+    wallRunners();
     undergrowth();
+    bush(6.11,0,-39.42,.65,1.37,1.18);
     arch();
     let id=98;
     for(const p of ctx.vegetation||[]){

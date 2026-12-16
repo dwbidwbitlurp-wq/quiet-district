@@ -78,6 +78,10 @@ export function paintMeadow(ctx,leaves,blades){
     const side=x< -14.08?-1:1;
     return -14.08+side*Math.max(Math.abs(x+14.08),1.25+w*.54);
   }
+  // Sunlight reaches this street from the park. The old west wall
+  // protects part of the near verge; the facing weeds catch sky light.
+  const streetLight=(x,z)=>1+smooth(20.3,25.9,z)*(
+    -.58*smooth(-.42,-3.12,x)+.32*smooth(.65,1.59,x)*(1-smooth(26.4,28.5,z)));
   function tuft(x,y,z,height,light,options={}) {
     const {weed=0,flowers=.025,moist=false,extra=.54,moss=.24,road=false,lawn=0}=options;
     // Grasses on sunlit turf have a narrow crown at ground level. Their
@@ -88,6 +92,7 @@ export function paintMeadow(ctx,leaves,blades){
     const w=Math.min(clamp(h*a(1.34,2.14)*(1+.175*lawn),.21,1.19+.07*lawn),options.potSpan??Infinity);
     x=pierEdge(x,z,w);
     light*=1+.14*lawn;
+    if(road&&z>20.3&&y<.13)light*=streetLight(x,z);
     const yaw=rand()*Math.PI;
     const wind=clamp(.17+h*.43,.08,.61);
     const tint=moist?cool:rand()<.25?pale:green;
@@ -237,7 +242,7 @@ export function paintMeadow(ctx,leaves,blades){
       const detail=field(px*2.7,pz*2.2,721);
       const edge=1-smooth(.53,1.08,r);
       const h=Math.min(height*(.45+.40*edge+.41*detail),byAnimal(px,pz)?.86:Infinity);
-      const v=light*a(.87,1.19)*(.84+.23*edge);
+      const v=light*a(.87,1.19)*(.84+.23*edge)*(z>20.3?streetLight(px,pz):1);
       const lod=i%4<2?0:i%4===2?1:2;
       const yaw=a(-1.27,1.35);
       const w=clamp(h*a(1.05,1.54),.24,1.32);
@@ -298,10 +303,10 @@ export function paintMeadow(ctx,leaves,blades){
       const flower=i%17===2;
       const h=(.74+1.01*edge)*a(.978,1.035)*(flower?.787:1);
       const w=a(.58,1.02)*(flower?.47:1),yaw=a(-.79,.94);
-      const light=a(.48,.91)*(1-.69*smooth(7.24,7.88,x));
+      const light=a(.48,.91)*(1-.81*smooth(7.12,7.79,x))*(.17+1.42*smooth(-39.79,-40.32,z));
       card(flower?P.daisies:P.meadow,x,-.01,z,w,h,yaw,light,{
         wind:.54,flip:rand()<.5,nx:.12,ny:1,nz:-.18,level:i%4<2?0:i%4===2?1:2,
-        top:1.01,bottom:.34,leanX:h*(.041+.089*Math.sin(i*2.39)),
+        top:1.11,bottom:.16,leanX:h*(.041+.089*Math.sin(i*2.39)),
         leanZ:h*a(-.08,.04),tint:flower?null:[.76,1,.54]});
       stats.clumps++;
       if(flower)stats.flowers++;
@@ -320,6 +325,22 @@ export function paintMeadow(ctx,leaves,blades){
   // clearing for a crouching photographer without hiding the head from a
   // standing visitor. Its own seed leaves the surrounding meadow untouched.
   function gladeEdge(){
+    // The light between the trunks catches the tips of long meadow grass.
+    // The roots sit in the same shade as the low hedge behind them.
+    const pool=random(0xd5219b22);
+    for(let i=0;i<22;i++){
+      const u=(i+pool())/22;
+      const x=6.37+.54*u,z=-39.99+.19*(pool()-.5);
+      const flower=i===10||i===5;
+      const h=(flower?1.46:1.96)+.082*pool()-.35*(u-.49)**2;
+      const lum=(1.68+.54*pool())*(1.-.88*smooth(.65,1,u));
+      card(flower?P.daisies:P.meadow,x,-.021,z,.26+pool()*.18,h,.22+pool()*.91,lum,{
+        wind:.31,level:i%7===1?1:0,nx:.36,ny:1,nz:-.44,top:1.26,bottom:.08,
+        root:.49,leanX:.065*pool()-.012,leanZ:.04*pool()-.028,flip:i%2===0,
+        tint:flower?null:[.88,1,.48]});
+      stats.clumps++;
+      if(flower)stats.flowers++;
+    }
     const r=random(0xd5216a19);
     for(let i=0;i<24;i++){
       const side=r()*2-1;
@@ -327,11 +348,11 @@ export function paintMeadow(ctx,leaves,blades){
       const turf=i%4===0?P.daisies:i%3===0?P.fern:P.meadow;
       if(turf===P.daisies)stats.flowers++;
       const height=(turf===P.meadow?1.75:turf===P.daisies?1.56:1.47)*(1-side*side*.088)*(.965+.075*r());
-      const light=(1.34+.42*r())*(1.-.78*smooth(-.23,.7,side));
+      const light=(1.34+.42*r())*(1.-.78*smooth(-.23,.7,side))*(.17+1.42*smooth(-39.93,-40.3,z));
       const yaw=(r()-.5)*1.86;
       card(turf,x,-.021,z,.24+.26*r(),height,yaw,light,{
         wind:.31,level:i%4<2?0:i%4===2?1:2,flip:r()<.5,
-        nx:.14,ny:1,nz:-.18,top:1.18,bottom:.55,
+        nx:.14,ny:1,nz:-.18,top:1.27,bottom:.16,
         leanX:(r()-.5)*.14,leanZ:(r()-.5)*.11,tint:[.91,1,.65]});
       stats.clumps++;
     }
@@ -339,10 +360,10 @@ export function paintMeadow(ctx,leaves,blades){
       const u=i/14,x=6.46+u*.88,z=-40.26+(r()-.5)*.38;
       const h=.56+.21*r(),w=.53+.28*r();
       const y=1.42-.11*u+.05*r();
-      const light=(1.21+.26*r())*(1.-.83*smooth(.04,.77,u));
+      const light=(1.21+.26*r())*(1.-.88*smooth(.04,.77,u))*(.17+1.55*smooth(-40.04,-40.36,z));
       card(i%3===0?P.oak:P.lime,x,y-h,z,w,h,(r()-.5)*1.73,light,{
         wind:.29,level:i%4<2?0:i%4===2?1:2,flip:r()<.5,
-        nx:.13,ny:1,nz:-.24,top:1.19,bottom:.6,
+        nx:.13,ny:1,nz:-.24,top:1.35,bottom:.16,
         leanX:(r()-.5)*.16,leanZ:(r()-.5)*.19,tint:[1.14,1.27,.64]});
       stats.clumps++;
     }
@@ -413,5 +434,19 @@ export function paintMeadow(ctx,leaves,blades){
         tint,bottom:.77,root:.43,top:1.13,leanX:.057,leanZ:-.015,flip:i%2===0});
     stats.clumps++;
   }
+  // Summer seed heads rim the rain pool where earth catches in broken
+  // asphalt. Leave the low middle of the road to the water and bare stone.
+  rand=random(0xd5216a91);
+  for(const entry of [
+    [-2.49,28.24,.79,.69,.34,1.3,.52],
+    [-1.76,26.67,.88,.57,.29,1.32,.52],
+    [-1.56,24.49,.72,1.11,.33,1.23,.27],
+    [-1.16,22.07,.72,1.11,.41,1.24,.16],
+    [-1.57,19.71,1.06,2.1,.46,1.24,.24],
+    [1.73,25.24,.8,1.68,.22,1.53,.39],
+    [2.78,26.54,1.15,.85,.29,1.56,.41],
+    [-2.26,28.98,.49,.79,.257,1.11,.39],
+    [1.32,27.23,.54,.79,.31,1.36,.41]
+  ])drift(...entry);
   return stats;
 }

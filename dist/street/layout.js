@@ -4,7 +4,7 @@
  */
 export const CAR_PLOTS = [
   // id, type, centre x/z, yaw, overall width & length, paint, wear
-  ['silver', 'sedan', -4.52, 26.81, 1.52, 1.89, 4.65, 0xc7cace, .54],
+  ['silver', 'sedan', -4.52, 26.81, 1.52, 1.89, 4.65, 0x929fa9, .54],
   ['moss',   'jeep',  -3.67, 22.7, -2.08, 1.98, 4.55, 0x91825b, .97],
   ['white',  'sedan', -1.78, 13.42, 1.77, 1.86, 4.68, 0xc8c7bf, .64],
   ['parcel', 'van',    3.36, 12.35,-1.23, 2.12, 5.34, 0xa2b4a9, .88],

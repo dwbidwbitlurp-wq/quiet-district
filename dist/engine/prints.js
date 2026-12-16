@@ -1,6 +1,6 @@
 import {showModal,hideModal} from './modal.js';
 import {PAGES,createAlbum,photoPage,shotName} from './album.js';
-import {capturePhoto} from './graphics.js';
+import {capturePhoto,releaseStill} from './graphics.js';
 import {contactMark} from './contactMarks.js';
 
 const $=id=>document.getElementById(id);
@@ -46,7 +46,7 @@ export function createShutter(ctx,controls,show,expose=capturePhoto) {
 export async function thumbnail(image,timers=globalThis,doc=document) {
   // A low-memory device may never resolve decode() or toBlob(). Saving
   // the full-resolution exposure remains possible without a thumbnail.
-  let timer,expired=false;
+  let timer,canvas,expired=false;
   const timeout=new Promise(resolve=>{
     timer=timers.setTimeout(()=>{expired=true;resolve(null);},2500);
   });
@@ -55,17 +55,19 @@ export async function thumbnail(image,timers=globalThis,doc=document) {
     if(expired)return null;
     const w=image.naturalWidth,h=image.naturalHeight;
     if(!w||!h)return null;
-    const c=doc.createElement('canvas');
+    const c=canvas=doc.createElement('canvas');
     const k=Math.min(1,360/Math.max(w,h));
     c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));
     const paint=c.getContext('2d',{alpha:false});
+    if(!paint||paint.isContextLost?.())return null;
     paint.imageSmoothingEnabled=true;paint.imageSmoothingQuality='high';
     paint.drawImage(image,0,0,c.width,c.height);
+    if(paint.isContextLost?.())return null;
     return new Promise(resolve=>c.toBlob(resolve,'image/jpeg',.81));
   }
   try{return await Promise.race([make(),timeout]);}
   catch{return null;}
-  finally{timers.clearTimeout(timer);}
+  finally{timers.clearTimeout(timer);releaseStill(canvas);}
 }
 
 export function printRoom(ctx) {

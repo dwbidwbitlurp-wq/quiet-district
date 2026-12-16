@@ -5,16 +5,19 @@
  */
 export const fieldViews={
   street:{x:0,z:32,target:[0,1.93,14],fov:64,page:'street'},
-  canopy:{x:7.085,z:-38.43,crouch:true,yaw:.13962,pitch:.29187,fov:38,page:'meadow'},
+  canopy:{x:7.085,z:-36.95,crouch:true,target:[5.7963,3.8422,-47.6],fov:36,page:'meadow'},
   windows:{x:-12.17,z:-25.5,crouch:true,yaw:-.114,pitch:.09,fov:92,light:55,page:'home'},
-  chapel:{x:6.9,z:-10.53,crouch:true,yaw:-1.13377,pitch:.04296,fov:64,page:'chapel'},
-  water:{x:-14.9,z:-38.09,yaw:-.125,pitch:.271,fov:71,page:'park',after:12.60},
+  chapel:{x:6.9,z:-10.53,crouch:true,yaw:-1.13377,pitch:.04296,fov:64,light:72,page:'chapel'},
+  water:{x:-5.116,z:-42.006,yaw:.034,pitch:.275,fov:74,page:'park',after:12.60},
   alley:{x:-12.06,z:-3.96,target:[-16.319,2.635,-11.817],fov:64,page:'alley'},
   fan:{x:-17.579,z:-25.797,crouch:true,yaw:-1.249,pitch:.106,fov:64,light:78,page:'home'}
 };
 // Optional alternative viewpoints to verify the north bank, the approach
 // and the same two openings from another part of the room.
 export const alternatives={
+  near:{x:7.085,z:-38.43,crouch:true,yaw:.13962,pitch:.29187,fov:38,page:'meadow'},
+  dapple:{x:7.085,z:-37.85,crouch:true,target:[5.7963,3.8422,-47.6],fov:36,page:'meadow'},
+  jetty:{x:-14.9,z:-38.09,yaw:-.125,pitch:.271,fov:71,page:'park',after:12.60},
   side:{x:-16.77,z:-23.12,crouch:true,yaw:-.816,pitch:.104,fov:60,light:62,page:'home'},
   parlor:{x:-13.873,z:-25.76,crouch:true,yaw:-.44794,pitch:.109,fov:90,light:55,page:'home'},
   entrance:{x:-15.47,z:-22.76,yaw:-.570238,pitch:.054843,fov:60,page:'home'},
@@ -42,4 +45,3 @@ export function aimField(ctx,view) {
   player.aim(yaw-player.yaw,pitch-player.pitch);
   player.syncCamera(ctx.settings);
 }
-

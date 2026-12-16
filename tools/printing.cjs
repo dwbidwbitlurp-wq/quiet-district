@@ -357,19 +357,121 @@ function signs(i){
   }
   grunge(1.7);
 }
+// Fallen birch and chestnut leaves, viewed at ground level. Preserve the
+// neighbouring atlas cells' random streams while refining a single motif.
+function isolated(fn){
+  const before=seed;
+  g.save();fn();g.restore();
+  seed=before;
+}
+function fallenLeaf(amber){
+  const spots=Array.from({length:7},()=>rand(.23,.71));
+  isolated(()=>{
+    const sides=[[],[]],bend=t=>Math.sin(4.33*t)*(amber?11.2:-9.75);
+    const width=t=>Math.max(0,Math.sin(t*Math.PI))**(amber?.82:.933)
+      *(amber?83:58)*(1.07-.286*t);
+    g.translate(183,191);g.rotate(-.751);
+    g.lineJoin='round';
+    const bark=amber?'#6a4520':'#6a693a';
+    line(bark,5.3,[[-209,0],[-162,5],[-136,0]]);
+    line('#d5b468',2.4,[[-209,1],[-167,3],[-134,2]]);
+    for(let i=0;i<2;i++){
+      const sign=i===0?-1:1;
+      for(let j=0;j<=126;j++){
+        const t=j/126;
+        const tear=i===1&&j>88&&j<94?.79:1;
+        const tooth=rand(.981,1.022)-(j%3===0?.077:0);
+        sides[i].push([-158+368*t,bend(t)+sign*width(t)*tooth*tear]);
+      }
+    }
+    const p=sides[0].concat(sides[1].slice().reverse());
+    poly(bark,p);g.clip();
+    grad(amber?['#62401d','#b88e44','#d3ac5b','#9e6d32','#704622']:
+      ['#404929','#8e974e','#b1ae60','#606933','#3e452c'],-187,-108,406,206,27);
+    for(let j=0;j<90;j++){
+      const x=rand(-160,205),y=rand(-77,74);
+      ellipse(pick(['#5d482b3d','#55341a33','#26331d2e','#d4c68c50']),x,y,rand(1.7,17),rand(1.6,8),rand(-1,1));
+    }
+    for(const t of spots)ellipse('#a86633a6',-158+t*368,bend(t)+width(t)*rand(-.79,.89),rand(1.7,5.4),rand(2,7),.257);
+    const rib=Array.from({length:49},(_,i)=>[-160+371*i/48,bend(i/48)]);
+    const underside=rib.map(([x,y])=>[x,y+1.9]);
+    line('#513519bf',4.2,underside);line('#ebcf82',2.9,rib);
+    for(let side of [-1,1]){
+      for(let j=0;j<13;j++){
+        const t=.032+j*.061+(side<0?.021:0);
+        const x=-158+t*368,y=bend(t),u=t+.126;
+        const end=-158+368*u,v=bend(u)+side*width(u);
+        const mid=[x+16,y*.58+v*.42];
+        line('#59432292',2.65,[[x,y+1],[mid[0],mid[1]+1],[end,v+1]]);
+        line('#e4d985b0',1.64,[[x,y],mid,[end,v]]);
+        line('#d1bd7f72',.9,[mid,[mid[0]+5,v*.72+mid[1]*.28]]);
+      }
+    }
+    for(let i=0;i<310;i++){
+      const x=rand(-160,205),y=rand(-77,74);
+      ellipse(pick(['#3727197e','#a34e213b','#d3ba6462']),x,y,rand(.39,2.1),rand(.52,3.8));
+    }
+    line('#62422394',5,p,true);
+    for(const [x,y,r] of [[-72,27,6.8],[34,-18,4.7],[64,-14,2.5]]){
+      ellipse('#311d1a90',x+2.7,y+2,r,r*.81);
+      ellipse('#afb68876',x,y,r,r*.8);ellipse('#f6f7dcda',x-1.6,y-2.1,r*.48,r*.24,-.26);
+    }
+    g.globalCompositeOperation='destination-out';
+    for(let i=0;i<56;i++){
+      const t=rand(),s=pick([-1,1]);
+      ellipse('#111',-158+t*368,bend(t)+s*width(t)*rand(.827,1.08),rand(1.2,6.9),rand(1.4,4.8));
+    }
+  });
+}
+function parkBulletin(){
+  isolated(()=>{
+    // Local letterpress woodcut of the conservatory, before its glass fell.
+    const ink='#444534';
+    rect('#e3d6af',44,93,191,131);
+    rect(ink,48,98,179,93);
+    grad(['#a39c79','#d6c6a1'],52,101,171,85);
+    for(let i=0;i<21;i++){
+      const x=rand(47,218),y=rand(123,142);
+      ellipse('#605d45',x,y,rand(6,13),rand(4,13));
+    }
+    rect('#514d38',82,137,123,40);
+    poly('#c5b88d',[[73,142],[106,113],[168,113],[210,142]]);
+    for(let j=0;j<6;j++){
+      const x=88+j*19;
+      line(ink,2.1,[[x,142],[104+j*13,114]]);
+      rect('#ab9c75',x,144,14,24);
+      rect(ink,x,155,15,2);
+    }
+    for(const x of [70,73,203,207]){
+      line(ink,2.1,[[x,143],[139+(x>120?4:0),107]]);
+    }
+    poly(ink,[[114,174],[114,138],[141,115],[166,138],[166,174]]);
+    poly('#cfb886',[[118,168],[118,139],[141,119],[162,139],[162,168]]);
+    rect(ink,134,144,14,24);ellipse(ink,141,133,4,4);
+    for(let i=0;i<16;i++)line('#685b4396',.92,[[51,104+i*5],[222,104+i*5]]);
+    text('NORTH PARK',ink,140,207,31,'Bebas Neue',177);
+    rect('#d6cba8',237,99,91,67);
+    text('SPRING FAIR',ink,281,126,22,'Barlow Condensed',83,700);
+    text('SUNDAY',ink,281,151,24,'Bebas Neue',79);
+    for(let i=0;i<82;i++){
+      const x=rand(47,325),y=rand(29,335);
+      ellipse('#725a3421',x,y,rand(1,7),rand(1.3,9),rand(-.73,.75));
+    }
+    line('#f3e8b87a',3,[[36,193],[329,181]]);
+    line('#54473366',4,[[36,196],[329,184]]);
+  });
+}
 function marks(i){
   if(i===0){
     poly('#d5c9a8',[[30,17],[337,27],[354,252],[330,361],[28,347]]);
     text('Evening News','#36362b',190,60,44,'Eczar',309,600);
     rect('#34382d',42,82,284,4);rect('#71746a',52,101,123,104);
     for(let a=0;a<3;a++)for(let y=101;y<335;y+=8)if(a>1||y>210)rect('#41392ec0',43+96*a,y,rand(45,90),rand(1.9,4.2));
+    parkBulletin();
     line('#efe6c0',4,[[170,18],[180,354]]);return;
   }
   if(i===1||i===2){
-    const main=i===1?'#a88746':'#758141';
-    const p=[[31,338],[81,314],[83,278],[72,219],[104,226],[157,159],[242,97],[292,71],[355,26],[342,106],[283,229],[247,251],[229,291],[145,308],[106,305]];
-    poly(main,p);poly(i===1?'#c9a052':'#91a65e',[p[1],p[2],p[3],p[4],p[5],p[6],p[7],p[8]]);
-    line('#dec886',5,[p[0],p[8]]);for(let n=0;n<7;n++){const t=rand(.23,.71);line('#d4c37685',4,[[34+312*t,340-295*t],[92+342*t,346-290*t]])}
+    fallenLeaf(i===1);
     return;
   }
   if(i===3||i===4){
@@ -395,7 +497,11 @@ function marks(i){
       for(let k=0;k<8;k++){
         const theta=a+rand(-.62,.62),l=rand(.55,1.3)*s;
         const u=x+l*Math.cos(theta),v=y+l*Math.sin(theta);
-        line('#332f28e0',d*1.8,[[x,y],[u,v]]);line('#191a17f0',d*.66,[[x,y],[u,v]]);
+        const thickness=d*(1-.072*k);
+        line('#5a4a3638',thickness*2.52,[[x,y],[u,v]]);
+        line('#e1d7b279',thickness*.74,[[x-1.6,y-2.1],[u-1.6,v-2.1]]);
+        line('#443930ae',thickness*1.41,[[x,y],[u,v]]);
+        line('#1e1b14cb',thickness*.59,[[x,y],[u,v]]);
         if(rand()<.19&&d>1.3)crack(u,v,a+rand(-1.3,1.3),s*.61,d*.46);
         x=u;y=v;
       }
