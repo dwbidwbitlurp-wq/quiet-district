@@ -24,7 +24,7 @@ export function buildAtmosphere(ctx) {
   scene.background=new T.Color(0xe1dfe4);
   const fog=scene.fog=new T.FogExp2(0xd8d8d5,.01675);
   const fogDay=new T.Color(0xd8d8d5), fogPark=new T.Color(0xd6d9df);
-  const fogAmber=new T.Color(0xf4deb9), fogMist=new T.Color(0xe4e0dc);
+  const fogAmber=new T.Color(0xf4deb9), fogMist=new T.Color(0xdedce0);
   const view=new T.Vector3(0,0,-1);
   const shadow=sun.shadow;
   Object.assign(shadow.camera,{left:-67, right:67, top:51,bottom:-51,near:1.2,far:206});
@@ -54,8 +54,12 @@ export function buildAtmosphere(ctx) {
       renderer.shadowMap.enabled=q!=='low';
       const maxRes=renderer.capabilities?.maxTextureSize || 2048;
       const res=Math.min(maxRes,q==='high'?2048:1024);
-      if(shadow.mapSize.x!==res){
-        if(shadow.map){shadow.map.dispose();shadow.map=null;}
+      // The low and medium profiles share the nominal 1024 size. A change
+      // between them must still free the unused colour and depth surfaces.
+      if(q==='low'||shadow.mapSize.x!==res){
+        shadow.map?.dispose();
+        shadow.mapPass?.dispose();
+        shadow.map=shadow.mapPass=null;
         shadow.mapSize.set(res,res);
       }
     }
@@ -105,7 +109,11 @@ export function buildAtmosphere(ctx) {
     if(a.clearing)camera?.getWorldDirection?.(view);
     a.mist=mist=a.clearing*smooth(.18,.91,-view.z);
     fog.color.copy(fogDay).lerp(fogPark,a.park).lerp(fogAmber,.42*inside).lerp(fogMist,a.mist);
-    fog.density=clamp(.01675-a.park*.0043+a.grove*.0039-inside*.0047+.021*a.mist,.008,.039);
+    // The wind clears the western bank and opens a narrow sightline under
+    // the footbridge. Keep the warm room and the glade's mist independent.
+    const bank=smooth(-29,-40,p.z)*smooth(1,-6,p.x)*(1-a.hall);
+    const day=.01675-.004*a.street-.0043*a.park-.0026*bank;
+    fog.density=clamp(day+a.grove*.0039-inside*.0047+.0162*a.mist,.008,.039);
     sky.update(t,a);
     motes.update(t,a);
     swifts.update(t);

@@ -5,6 +5,7 @@ import * as THREE from '../dist/vendor/three.module.js';
 import {buildAtmosphere} from '../dist/atmosphere.js';
 import {loadFoliage} from '../dist/atmosphere/atlas.js';
 import {makeSky} from '../dist/atmosphere/sky.js';
+import {bakeSky, adjustSoftwareRidge, setSoftwareMountain} from '../dist/atmosphere/softwareSky.js';
 import {loadBark} from '../dist/atmosphere/wood.js';
 
 test('all vegetation and mountain atlases include alpha and constrained download sizes',async()=>{
@@ -178,6 +179,28 @@ test('disposed plants do not repaint or request another frame',()=>{
     assert.equal(calls,0);
   }finally{
     if(original===undefined)delete globalThis.document;else globalThis.document=original;
+  }
+});
+
+test('a late mountain decode leaves the active software sky and its weather linked',()=>{
+  const documentBefore=globalThis.document;
+  const sky=bakeSky();
+  const original=sky.pixels.slice();
+  let attempts=0;
+  globalThis.document={createElement(){
+    attempts++;
+    return {getContext:()=>({drawImage(){},getImageData(){return {data:new Uint8Array(768*240*4)};}})};
+  }};
+  try{
+    setSoftwareMountain({width:1280,height:400});
+    assert.equal(attempts,0,'no decoded copy or bake during play');
+    assert.equal(bakeSky().pixels,sky.pixels);
+    adjustSoftwareRidge(.24);
+    assert.ok(sky.pixels.some((p,i)=>p!==original[i]),'cloud cover still changes');
+    adjustSoftwareRidge(1);
+    assert.deepEqual(sky.pixels,original);
+  }finally{
+    if(documentBefore===undefined)delete globalThis.document;else globalThis.document=documentBefore;
   }
 });
 

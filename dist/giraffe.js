@@ -148,6 +148,7 @@ export function buildGiraffe(ctx) {
   // Hysteresis and a focal-length margin avoid toggling at the threshold.
   let twist=0,breath=0;
   function visibility() {
+    gesture?.reframe();
     if(!distant)return;
     const was=distant.mesh.visible,cam=ctx.camera;
     const dx=cam.position.x-X,dz=cam.position.z-Z;
@@ -268,4 +269,3 @@ export function buildGiraffe(ctx) {
   update(0,0);
   return {root,skin,skull,face,interaction,update,lite,gesture,crossing,visibility,repairAssets};
 }
-

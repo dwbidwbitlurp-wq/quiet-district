@@ -27,7 +27,7 @@ function field(software=false) {
     ctx.time+=dt;
     p.syncCamera(ctx.settings);
     for(const f of ctx.updates)f(dt,ctx.time,ctx);
-    follow.update(dt);
+    follow.update(dt);animal.visibility();
   };
   const walk=(n,dt)=>{for(let i=0;i<n;i++)advance(dt);};
   const at=(x,z,standing=1.64)=>{
@@ -129,10 +129,11 @@ test('motion reduction, photo pause and changing modes do not leave a hand visib
   s.ctx.settings.motion=true;s.at(4.35,-44.95);s.offer();s.walk(50,.05);
   assert(s.gesture.root.visible);
   s.ctx.mode='photo';
-  const prev=s.gesture.root.position.clone();
+  const prev=s.gesture.root.getWorldPosition(new T.Vector3());
   // Normal photo controls change the camera but do not advance world time.
   s.camera.fov=27;s.camera.updateProjectionMatrix();s.p.aim(.08,0);s.p.syncCamera(s.ctx.settings);
-  assert(prev.equals(s.gesture.root.position));
+  s.animal.visibility();
+  assert(prev.distanceTo(s.gesture.root.getWorldPosition(new T.Vector3()))<1e-8);
   s.ctx.mode='play';s.ctx.settings.motion=false;s.advance(.02);
   assert(!s.gesture.root.visible);
   s.ctx.settings.motion=true;s.ctx.mode='title';s.advance(.001);
@@ -172,4 +173,52 @@ test('portrait, panoramic, low-FPS and near approaches keep the palm below the f
   assert(trials>140&&frames>1250);
   assert(maxTop<.18);assert(minLeft>-.61);
   t.diagnostic(JSON.stringify({trials,frames,minimum,near,maxTop,minLeft,empty}));
+});
+
+test('a frozen palm stays in the clearing during lens changes and turns',t=>{
+  let cases=0;
+  for(const software of [true,false]){
+    const s=field(software),{camera:cam,animal:a,ctx,p,gesture:g}=s;
+    const pos=new T.Vector3(),q=new T.Quaternion(),edge=new T.Vector3();
+    const end=g.coat.geometry.attributes.position,uv=g.coat.geometry.attributes.uv;
+    for(const aspect of [390/844,1,16/9]){
+      cam.aspect=aspect;cam.fov=screenFov(64,aspect);cam.updateProjectionMatrix();
+      s.at(4.35,-44.95);s.offer();s.walk(68,1/25);
+      assert(g.root.visible);
+      const frozenPosition=g.root.getWorldPosition(new T.Vector3());
+      const frozenTurn=g.root.getWorldQuaternion(new T.Quaternion());
+      const {yaw,pitch}=p;
+      const at=(dx,dy,fov)=>{
+        cam.fov=fov;cam.updateProjectionMatrix();
+        p.aim(yaw+dx-p.yaw,pitch+dy-p.pitch);
+        p.syncCamera(ctx.settings);a.visibility();a.visibility();
+        g.root.updateMatrix();cases++;
+      };
+      ctx.mode='photo';
+      for(const fov of [18,35,64,104]){
+        for(const dx of [-.68,-.38,-.16,-.05,0,.08,.23,.47,1.1])
+          for(const dy of [-.52,-.28,-.19,-.13,0,.11,.26,.38]){
+            at(dx,dy,fov);
+            if(Math.hypot(dx,dy)<.21){
+              assert(g.root.visible);
+              assert(g.root.getWorldPosition(pos).distanceTo(frozenPosition)<1e-8);
+              assert(g.root.getWorldQuaternion(q).angleTo(frozenTurn)<1e-6);
+            }
+            if(dx>1)assert(!g.root.visible);
+            if(!g.root.visible)continue;
+            for(let i=end.count-1;i>=0&&uv.getY(i)>.999;i--){
+              edge.fromBufferAttribute(end,i).applyMatrix4(g.root.matrix);
+              if(edge.z>=0)continue;
+              edge.applyMatrix4(cam.projectionMatrix);
+              assert(Math.abs(edge.x)>1||Math.abs(edge.y)>1,'no open seam at the end of the sleeve');
+            }
+          }
+      }
+      at(0,0,64);assert(g.root.visible);
+      assert(g.root.getWorldPosition(pos).distanceTo(frozenPosition)<1e-8);
+      at(1.4,0,64);ctx.mode='play';s.walk(10,1/25);
+      assert(!g.root.visible,'no sudden reappearance when resuming away from the animal');
+    }
+  }
+  t.diagnostic(cases+' projections in portrait, square and landscape');
 });

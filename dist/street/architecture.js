@@ -477,6 +477,28 @@ function westAvenue(b,r){
   });
   for(const [x,z] of [[-18,3],[-12.6,13.3],[-23.34,11.91]])airHandler(b,r,x,x<-15.8?8.15:5.48,z);
 }
+
+// The bindery kept sample prints outside, the same ink as the greenhouse
+// handbill. A few wet corners have lifted; most glue is still on the wall.
+function pastedBill(b,index,x,y,z,width,angle,pull=.033){
+  const uv=tile(index,2,2,.003),h=width*1.4;
+  const u=[0,.29,.734,1],v=[0,.206,.643,1];
+  b.at(x,y,z,0,()=>{
+    b.pane('stain',0x957857,.009,-.038,-.003,width*1.136,h*1.123,tile(15));
+    const grid=v.map(t=>u.map(s=>{
+      const curling=(1-t)**4*(index===2?(1-s)**3:s**3);
+      return {
+        p:[width*(s-.5),h*(t-.5)+.004*curling,.002+pull*curling+.003*Math.sin(s*9.1+t*17.73)**2],
+        uv:[uv[0][0]+s*(uv[1][0]-uv[0][0]),uv[0][1]+t*(uv[3][1]-uv[0][1])],
+        c:tint(0xfff1de,.862+.173*t-.22*curling)
+      };
+    }));
+    for(let i=0;i<3;i++)for(let j=0;j<3;j++){
+      const q=[grid[i][j],grid[i][j+1],grid[i+1][j+1],grid[i+1][j]];
+      b.face('bill',q.map(v=>v.c),q.map(v=>v.p),q.map(v=>v.uv),1.31);
+    }
+  },0,angle);
+}
 function serviceWing(b,r){
   // Exposed south, east and west faces of the wedge between street and alley.
   b.box('brick',0xc5ac91,-8.245,4.045,-11.506,3.504,8.204,14.982,31);
@@ -510,6 +532,9 @@ function serviceWing(b,r){
   b.at(-8.246,0,-3.991,0,()=>{
     b.box('stone',0xcdbca4,0,.47,.088,3.56,.961,.184,29);
     sign(b,15,0,2.59,.078,2.651,1.02);
+    pastedBill(b,2,-.789,1.501,.023,.471,-.044);
+    pastedBill(b,0,-.183,1.456,.029,.574,.017,.041);
+    pastedBill(b,1,.732,1.494,.022,.527,-.029);
     lostWindow(b,r,0,5.91,.048,1.732,2.37,1,true);
     downpipe(b,-1.56,8.15);
     crown(b,3.49,8.101);

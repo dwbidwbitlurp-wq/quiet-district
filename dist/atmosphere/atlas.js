@@ -213,13 +213,15 @@ function drawAtlas(g,size){
       const t=k/count, axis=xy(t);
       const [x,y]=axis;
       stroke(...last,x,y,width*(1.15-t*.6),stem(.64+t*.26));
-      const size=width*a(5,11)*(1.12-t*.43);
+      const size=width*a(5,11)*(1.12-t*.43)*(k===count?.84:1);
       const side=k%2===0?1:-1;
-      const angle=Math.PI+side*a(.56,1.87);
+      const angle=Math.PI+side*(k===count?a(.09,.47):a(.51,1.72));
       const tone=a(.69,1.24);
       const leafX=x+Math.sin(angle)*size*.36;
       const leafY=y-Math.cos(angle)*size*.36;
-      stroke(x,y,leafX,leafY,width*.41,stem(.82));
+      // Young shoots leave the main vine in an arc. Turn the last petiole
+      // down into its leaf, rather than ending the strand in a right angle.
+      stroke(x,y,leafX,leafY,width*.41,stem(.82),mix(x,leafX,.68),y+size*(k===count?.15:-.13));
       if(paintIvy)ivyLeaf(leafX,leafY,size,angle,dark(tone));
       else leaf(leafX,leafY,size*1.52,angle,dark(tone),.5);
       last=axis;
@@ -310,10 +312,10 @@ function drawAtlas(g,size){
   const tiles=[
     ()=>grass(158,0),()=>grass(70,1),()=>grass(63,2),()=>grass(36,3),
     ()=>canopy(4),()=>canopy(5),()=>canopy(6),
-    ()=>{for(let i=0;i<12;i++)tendril(a(20,235),-2,a(81,233),a(1.61,2.52),Math.floor(a(8,21)),false);},
+    ()=>{for(let i=0;i<12;i++)tendril(a(20,235),-2,a(81,226),a(1.61,2.52),Math.floor(a(8,21)),false);},
     ()=>ivyLeaf(128,216,190,-.019,dark(1.12)),
     ivyMat,
-    ()=>{tendril(119,-9,243,3.8,16);tendril(141,-7,173,2.4,13);},
+    ()=>{tendril(119,-9,224,3.8,16);tendril(141,-7,173,2.4,13);},
     fern,moss,nettles,reeds,twig
   ];
   const span=size*.25;

@@ -14,7 +14,7 @@ function shaft(source,end,width,gain,breadth=.75){
 }
 function haze([x,y,z],[dx,dy,dz],span,width,gain){
   const inv=1/Math.sqrt(dx*dx+dy*dy+dz*dz);
-  return {x,y,z,u:dx*inv,v:dy*inv,w:dz*inv,width,gain,adjust:width/span-1};
+  return {x,y,z,u:dx*inv,v:dy*inv,w:dz*inv,width,gain,adjust:width/span-1,haze:true};
 }
 const chapelShafts=[
   haze([25.784,3.876,-8.843],[.878,.469,.358],6.851,2.14,164),
@@ -45,6 +45,10 @@ const clip=x=>x< -1?-1:x>1?1:x;
 export function illuminateAir(f,chapel,glow,cols,rows,amount) {
   const {depth,inv,width,height,fx,fy,hw,hh}=f;
   const eyeX=inv[12],eyeY=inv[13],eyeZ=inv[14];
+  // From behind the collapsed slab the eye is level with the sunlit
+  // dust. As the viewer reaches the breach, keep the panes readable.
+  const behind=Math.max(0,Math.min(1,(-eyeX-13.33)/2.75));
+  const across=behind*behind*(3-2*behind);
   for(const a of chapel?chapelShafts:parlorShafts) {
     const {x,y,z,u,v,w,width:r,gain,adjust:k}=a;
     const originX=eyeX-x,originY=eyeY-y,originZ=eyeZ-z;
@@ -76,7 +80,11 @@ export function illuminateAir(f,chapel,glow,cols,rows,amount) {
         let ambient=intensity*visibility*fade[Math.max(0,finite|0)];
         if(!chapel){
           const y=eyeY+ry*reach,h=Math.min(1,Math.max(0,(y-.15)/2.02));
-          ambient*=.22+.78*h*h*(3-2*h);
+          ambient*=.29+.71*h*h*(3-2*h);
+          const cone=(.889*rx+.201*ry-.409*rz)/Math.sqrt(rx*rx+ry*ry+rz*rz);
+          const fwd=Math.min(1,Math.max(0,(cone-.841)/.137));
+          const facing=fwd*fwd*(3-2*fwd);
+          ambient*=a.haze?.48+(.21+.70*across)*facing:.47+(.54+2.03*across)*facing;
         }
         glow[b+i]+=ambient;
       }

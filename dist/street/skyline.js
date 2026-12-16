@@ -19,7 +19,7 @@ const northBlocks=[
  [ .87,-95.5,12.36,12.1,26.43,3,.158,2,.677],
  [ 1.808,-81.18,8.75,7.63,9.061,2,-.043,0,.71],
  [12.87,-111,12.74,16.13,29.04,1,-.14,1,.574],
- [18.06,-94.89,12.42,14.3,29.12,0,-.109,0,.592],
+ [16.48,-94.89,12.42,14.3,25.61,0,-.109,0,.592],
  [31.86,-91.45,14.8,18.48,33.76,1,-.183,1,.523],
  [40.97,-107.32,15.38,11.3,42.61,0,.074,2,.732],
  [43.87,-82.49,11.49,12.06,23.84,3,.283,1,.591],
@@ -72,7 +72,7 @@ function highGlass(b){
       #if defined(USE_FOG) && defined(FOG_EXP2)
         float clearAir=(1.-smoothstep(.0127,.01569,fogDensity))*smoothstep(28.,36.,-cameraPosition.z);
         float highGlass=smoothstep(1.7,17.,position.y)*smoothstep(73.,80.,-position.z);
-        vFogDepth*=1.-.408*clearAir*highGlass;
+        vFogDepth*=1.-.349*clearAir*highGlass;
       #endif
     `);
   };
@@ -133,6 +133,98 @@ function tower(b,r,[x,z,w,d,h,kind,yaw,roof,shade=1]) {
     for(let k=0;k<n;k++){
       const v=r(.78,1.71);
       b.box('stone',tint(caps[kind],r(.70,1.27)),r(-.236,.25)*w,h+extra+.39*v,r(-.22,.19)*d,v,v*.78,v*.91,31);
+    }
+  });
+}
+
+// The northern blocks have an older skyline beneath the glass curtain
+// walls. The brick stair tower, zinc crown and recessed banking hall use
+// existing materials but have very different outlines from the four sides.
+function upperCity(b){
+  b.at(-5.876,-.194,-80.421,.067,()=>{
+    b.box('stone',0x877970,0,7.328,0,4.582,14.894,3.535,31);
+    b.pane('distant',[0x6a6862,0x7d7a76,0xbeb9a3,0xa69f94],
+      -.486,9.163,1.778,3.559,10.887,uvRect(.006,.199,.255,.498));
+    b.at(-2.294,0,0,-PI*.5,()=>{
+      b.pane('distant',[0x545353,0x635f55,0x858078,0x797267],
+        0,9.163,0,3.504,10.887,uvRect(.249,.149,.496,.448));
+    });
+    b.box('stone',0xd1c4a4,1.701,7.687,.779,1.631,15.557,2.489,31);
+    for(const y of [5.801,7.499,9.197,10.895,12.593]){
+      b.pane('flat',0x3e504d,1.399,y,2.037,.344,.832);
+      b.box('stone',0xcfc0a7,1.399,y-.461,2.109,.453,.067,.194,17);
+    }
+    for(const y of [4.1,13.97,14.654]){
+      b.box('stone',0xd5ccbb,0,y,1.868,4.73,.206,.325,61);
+      b.box('stone',0x99978c,-2.324,y,0,.261,.179,3.773,57);
+    }
+    b.box('stone',0x6b6053,-.067,14.831,0,4.726,.183,3.719,31);
+    b.box('stone',0xaba18e,1.701,15.421,.779,1.887,.232,2.726,31);
+    b.box('stone',0x766e61,.916,15.697,.384,.428,.442,.729,31);
+    for(const x of [-1.497,-1.239,-.812])
+      b.tube('stone',0x858281,[x,14.853,-.373],[x,15.513-.333*x,-.373],.083,.091,6);
+  });
+
+  // A stone central bay rises just above the setbacks of the tall tower.
+  // Bright fluting on its sides breaks the regular rhythm of glazing.
+  b.at(.87,-.211,-95.5,.158,()=>{
+    const cx=-1.582;
+    b.box('stone',0x748184,cx,16.737,6.411,3.544,22.128,1.327,31);
+    b.pane('distant',[0x514f47,0x4c5359,0x838991,0x9ca5b9],
+      cx,16.406,7.084,2.916,21.384,uvRect(.506,.007,.672,.496));
+    for(const s of [-1,1]){
+      const x=cx+s*1.593;
+      b.box('flat',s<0?0xc0c0ad:0xc9cdcf,x,16.933,7.264,.356,22.689,.43,29);
+      b.box('stone',0x8a948f,x+.344*s,16.104,6.818,.345,21.248,.627,29);
+      b.box('stone',0x929b99,x+1.231*s,15.439,6.415,.462,20.23,.559,29);
+      b.box('flat',0xcccbc0,x+.344*s,26.739,6.818,.397,.122,.827,31);
+      b.box('flat',0xc7c5c6,x,28.239,7.196,.594,.212,.686,31);
+      for(const k of [1,2])b.box('stone',0x929c97,x+(.11+.138*k)*s,16.091,7.117,.089,20.887,.12,29);
+    }
+    for(const [w,h,y,d] of [[3.221,.524,27.977,1.64],[2.634,.673,28.56,1.558],[1.937,.517,29.095,1.357]]){
+      b.box('stone',0xa8a092,cx,y,6.314,w,h,d,31);
+      b.box('flat',0xd2cfc0,cx,y+h*.478,6.314,w+.151,.089,d+.142,31);
+    }
+    for(const y of [23.619,24.126,24.633]){
+      b.box('flat',0x9ca4a7,2.976,y,6.301,6.321,.093,.259,49);
+    }
+  });
+
+  // Condenser grilles, missing panes and staggered rooflights catch the
+  // changing parallax behind the church, far beyond the garden boundary.
+  b.at(16.48,-.211,-94.89,-.109,()=>{
+    b.box('stone',0x626e76,-3.124,26.344,3.927,5.56,1.52,4.337,31);
+    b.box('stone',0x9ca6a2,-3.124,27.173,3.927,5.871,.241,4.552,31);
+    for(const x of [-5.01,-3.803,-2.596,-1.389]){
+      b.pane('flat',0x384343,x,26.46,6.112,1.09,.836);
+      for(const y of [26.247,26.476,26.708])b.pane('flat',0x889190,x,y,6.119,1.095,.071);
+    }
+    for(const [u,v] of [[0,9],[1,9],[2,5],[6,4],[8,11],[8,10]]){
+      const x=(u-4.5)*1.242,y=(v+.5)*1.97;
+      b.pane('distant',0x233141,x,y,7.198,1.153,1.764,uvRect(.017,.554,.061,.587));
+      b.face('distant',0xc2c9c4,[[x-.569,y+.857,7.213],[x-.446,y+.228,7.213],[x+.441,y+.857,7.213]],
+        [[.074,.943],[.097,.915],[.113,.943]]);
+    }
+  });
+  b.at(-10.7,-.211,-88.6,.17,()=>{
+    b.box('stone',0x586371,-2.773,18.994,3.56,2.33,2.03,1.791,31);
+    b.box('stone',0x818b93,-2.773,20.073,3.56,2.618,.183,2.056,31);
+    for(const x of [-3.467,-2.813,-2.159]){
+      b.pane('flat',0x383d43,x,19.28,4.478,.531,1.06);
+    }
+    b.tube('flat',0x71706a,[-3.439,20.057,3.456],[-3.439,21.697,3.456],.056,.018,5,false);
+    for(const a of [7.785,8.059,13.414,13.651,17.92]){
+      b.pane('distant',0x242b2e,0,a,5.855,9.694,.124,uvRect(.008,.53,.483,.535));
+    }
+  });
+  b.at(31.86,-.211,-91.45,-.183,()=>{
+    for(const s of [-1,1]){
+      for(let j=7;j<20;j+=2){
+        b.at(s*7.493,0,0,s*PI*.5,()=>{
+          b.pane('flat',0x394857,0,j*(33.76/20),.011,18.336,.167);
+          b.pane('flat',0x899aa3,0,j*(33.76/20)+.113,.011,18.336,.063);
+        });
+      }
     }
   });
 }
@@ -204,6 +296,44 @@ function gothic(b,r,x,z) {
     b.face('stone',slate,[[6.62,11.61,5.7],[6.62,11.61,-5.7],[0,16.46,-5.7],[0,16.46,5.7]]);
   },0,0,.836,.879,.836);
 }
+
+function gallery(b,x,w,y,index,front){
+  // A low line of old covered shops frames the far bank. Run a shadow
+  // strip inside the colonnade, then step the fascia above each shop.
+  const ledge=front?0xb0a58c:0x9ca18d;
+  const wall=front?0x857f6e:0x75796d;
+  const h=Math.min(y-.37,3.407);
+  const dim=index===5||index===1,arcade=front&&(index>=1&&index<=5);
+  if(arcade){
+    b.pane('stone',dim?0x303636:0x354040,x,(h+.861)*.5,1.729,w-.17,h-.861);
+    for(const col of [-3.982,0,3.982]){
+      const xx=x+col;
+      b.box('stone',wall,xx,h*.5,1.858,.304,h,.379,29);
+      b.box('stone',ledge,xx,h+.084,1.894,.52,.314,.446,61);
+    }
+    b.box('stone',0x33302a,x,h+.294,1.953,w-.068,.169,.422,61);
+    b.box('stone',ledge,x,h+.405,1.947,w+.041,.109,.474,61);
+  }else{
+    b.box('stone',wall,x,h+.059,1.854,w+.023,.19,.351,61);
+    b.box('stone',wall,x-w*.42,h*.483,1.763,.137,h,.221,29);
+  }
+  b.box('stone',wall,x,1.178,1.823,w,.163,.284,61);
+  if(front&&y>4.421){
+    const high=y-.713;
+    b.pane('stone',0x443d33,x,high,1.738,w-.483,.521);
+    for(let i=0;i<6;i++)b.pane('stone',ledge,x+(i-2.5)*1.409,high,1.764,.121,.557);
+    b.box('stone',ledge,x,high-.275,1.868,w-.291,.134,.312,49);
+  }
+  if(index%3===0){
+    // Weathered service rail and head of a stair.
+    const bottom=y+.176,top=bottom+.62,span=w*.386;
+    b.box('stone',wall,x-w*.074,y+.478,-.076,w*.423,.811,1.22,31);
+    b.box('stone',ledge,x-w*.074,y+.91,-.076,w*.481,.112,1.498,31);
+    for(let i=-2;i<=2;i++)
+      b.pane('stone',0x636661,x+i*span*.5,(top+bottom)*.5,1.628,.061,.752);
+    for(const a of [top,top-.318])b.pane('stone',0x75776b,x,a,1.638,2*span,.065);
+  }
+}
 function lowRing(b,r){
   // Low peripheral structures ground the distant skyline behind moving trees.
   for(const [x,z,yaw,w,num] of [[-1,-77,0,72,8],[39,-43,-PI*.5,52,6],[-39,-50,PI*.5,51,6]]){
@@ -215,9 +345,10 @@ function lowRing(b,r){
         const shade=r.pick([0x6c7369,0x646959,0x797766,0x716e62]);
         b.box('render',shade,xx,height*.49,-.74,slot+.006,height,4.89,31);
         b.box('stone',tint(shade,1.34),xx,height+.015,-.06,slot+.054,.271,4.278);
+        gallery(b,xx,slot,height,i,num===8);
         const n=Math.max(3,Math.floor(slot/2.1));
         for(let j=0;j<n;j++){
-          b.pane('slum',0x7d8074,xx+(j-(n-1)*.5)*1.99,2.27,1.711,1.408,1.986,tile(r.pick([2,4,8,11,13])));
+          b.pane('slum',0x7d8074,xx+(j-(n-1)*.5)*1.99,2.27,1.758,1.408,1.986,tile(r.pick([2,4,8,11,13])));
         }
         if(r()<.67)b.ivy(xx+r(-1.3,1.3),height+.046,1.895,r(2.3,3.76),height*.81,0,1,.64);
       }
@@ -229,6 +360,7 @@ export function skyline(b) {
   const r=rng(52921);
   b.section('northern-skyline',()=>{
     for(const q of northBlocks)tower(b,r,q);
+    upperCity(b);
     gothic(b,r,12.764,-81.961);
   });
   b.section('east-blocks',()=>{for(const q of eastBlocks)tower(b,r,q)});

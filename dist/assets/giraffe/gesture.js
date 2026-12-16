@@ -21,12 +21,13 @@ function sleeve(T,lite){
   ];
   for(let i=0;i<rings.length;i++){
     const [v,rx,rz]=rings[i];
+    // Extend the folds toward the shoulder, out of the widest photo lens.
     for(let j=0;j<=parts;j++){
       const u=j/parts,a=2*Math.PI*u;
       const fold=smooth(.108,.29,v);
       const ridge=.0041*fold*sin(a*6+v*15+sin(a*4+v*4))+.0012*sin(a*9+v*34);
       const puff=fold*(.008*cos(a*3+v*7)+.0035*sin(a*5-v*16));
-      pos.push((rx+ridge)*cos(a)+.008*v*v,-.034-.225*v+puff,(rz+ridge)*sin(a)-.012*v);
+      pos.push((rx+ridge)*cos(a)+.008*v*v,-.034-.225*v-.226*smooth(.60,1,v)+puff,(rz+ridge)*sin(a)-.012*v);
       uv.push(u,v);
       if(i&&j<parts){
         const x=(i-1)*(parts+1)+j,y=x+parts+1;
@@ -115,10 +116,48 @@ export function buildGesture(ctx,animal,face,lite,makeMesh) {
   const axis=new T.Vector3(),across=new T.Vector3(),normal=new T.Vector3();
   const matrix=new T.Matrix4(),point=new T.Vector3(),tip=new T.Vector3();
   let startX=0,startZ=0,stopped=0,offset=0,below=0,aside=0;
+  // The lens can turn freely while the world is paused. Anchor the offered
+  // hand under the muzzle for small pans, and let it leave the frame when
+  // looking elsewhere. Always recompute from the same pose, even on capture.
+  const home=new T.Quaternion(),delta=new T.Quaternion(),identity=new T.Quaternion();
+  const wrist=new T.Vector3(),turn=new T.Quaternion();
+  let frozen=false,returning=false,size=1;
+  function reproject(){
+    const amount=smooth(.225,.86,2*Math.acos(min(1,abs(delta.w))));
+    root.visible=amount<1;
+    if(!root.visible)return;
+    const span=root.position.length()+.21*root.scale.x;
+    root.quaternion.premultiply(delta);
+    root.position.applyQuaternion(delta);
+    root.position.y-=1.44*amount*root.scale.x;
+    // Do not move into a close muzzle when the arm leaves the frame.
+    const ratio=span/(root.position.length()+.21*root.scale.x);
+    root.position.multiplyScalar(ratio);root.scale.multiplyScalar(ratio);
+  }
+  function reframe(){
+    if(ctx.mode!=='photo'){
+      if(root.visible&&!frozen)home.copy(cam.quaternion);
+      return;
+    }
+    if(!frozen){
+      if(!root.visible)return;
+      wrist.copy(root.position);turn.copy(root.quaternion);size=root.scale.x;
+      frozen=true;
+    }
+    delta.copy(cam.quaternion).invert().multiply(home);
+    root.position.copy(wrist);root.quaternion.copy(turn);root.scale.setScalar(size);
+    reproject();
+  }
   function start() {
+    frozen=returning=false;
     startX=cam.position.x;startZ=cam.position.z;stopped=0;offset=0;below=0;aside=0;
   }
   function update(dt,t,age,hold) {
+    if(frozen){
+      frozen=false;
+      if(abs(delta.w)<.944)stopped=.56;
+      returning=abs(delta.w)<.999999;
+    }
     if(age<.36||age>=5.91||ctx.settings?.motion===false||ctx.mode==='title'){
       root.visible=false;return;
     }
@@ -179,7 +218,12 @@ export function buildGesture(ctx,animal,face,lite,makeMesh) {
       scale=min(1,max(.27,(Math.sqrt(sq)-.029)/(root.position.length()+.21)));
     }
     root.scale.setScalar(scale);root.position.multiplyScalar(scale);
+    if(returning){
+      delta.slerp(identity,1-Math.exp(-11*dt));
+      returning=abs(delta.w)<.999999;
+      if(returning)reproject();
+    }
     bend(t,easeIn,hold);
   }
-  return {root,hand,coat,start,update};
+  return {root,hand,coat,start,update,reframe};
 }

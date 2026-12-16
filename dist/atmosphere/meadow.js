@@ -393,5 +393,25 @@ export function paintMeadow(ctx,leaves,blades){
     [-12.935,-12.31,1.08,3.61,.269,1.24],
     [-14.02,-9.33,.58,1.28,.181,1.42,.071]
   ])patch({x,z,width,depth,height,density,y,flowers:.016});
+  // Low grasses spring up on the soft mud between a clear path and the
+  // open water. The shorter clumps show where floodwater flattened them.
+  rand=random(0xd5216a63);
+  for(const [x,z,rx,rz,h,n] of [
+    [-3.02,-47.18,1.56,2.52,.24,85],[-1.95,-51.35,1.19,3.83,.24,78],
+    [-2.93,-59.78,1.32,2.91,.31,59],[-9.48,-60.85,4.52,1.67,.28,75],
+    [-19.57,-59.27,3.52,1.58,.26,64],[-6.57,-42.33,1.93,2.13,.27,61]
+  ])for(let i=0;i<n;i++){
+    const angle=rand()*TAU,r=Math.sqrt(rand());
+    const px=x+Math.sin(angle)*r*rx,pz=z+Math.cos(angle)*r*rz;
+    if(path(px,pz)<-.13||wetAt(px,pz,.042))continue;
+    const w=field(px*1.05,pz*.91,42);
+    const height=h*(1.12-.49*r+.44*w);
+    const tint=i%6===0?[1.07,1.01,.92]:[.86,1,.76];
+    card(i%11===0?P.tassel:i%5===0?P.sedge:P.meadow,px,-.014,pz,
+      height*a(1.7,2.31),height,a(-1.45,1.49),a(1.29,1.68),{
+        wind:.29,level:i%4===0?2:i%3===0?1:0,nx:.12,ny:1,nz:-.18,
+        tint,bottom:.77,root:.43,top:1.13,leanX:.057,leanZ:-.015,flip:i%2===0});
+    stats.clumps++;
+  }
   return stats;
 }

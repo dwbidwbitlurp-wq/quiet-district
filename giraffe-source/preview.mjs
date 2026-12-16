@@ -40,7 +40,7 @@ const shots={
 };
 const field=env.FIELD==='1',far=env.HERD==='1',fixed=env.FIXED==='1'||field;
 const booklet={...fieldViews,...alternatives};
-if(field&&(env.DETAIL||env.VIEW||env.STEPS))throw new Error('Use natural field positions and timing');
+if(field&&(env.DETAIL||env.VIEW||env.STEPS||env.PAN))throw new Error('Use natural field positions and timing');
 const shore={
   tracks:[4.12,1.64,-38.81,4.0,0,-41.15],
   earth:[4.1,1.06,-40.46,4.21,.01,-40.82],
@@ -154,6 +154,7 @@ try{
     p.syncCamera(ctx.settings);
     for(const fn of ctx.updates)fn(dt,ctx.elapsed,ctx);
     follow.update(dt);
+    animal.visibility?.();
     if(env.RENDER_TICKS==='1'){
       prepareView(ctx,dt);lens.render();
     }
@@ -190,6 +191,10 @@ try{
         const light=+env.LIGHT||view?.light||100;
         if(light<50||light>180||!Number.isInteger(light))throw Error('Photo light range 50–180%');
         renderer.toneMappingExposure=baseExposure*light/100;
+        if(env.PAN&&!field){
+          const [yaw,pitch]=env.PAN.split(',').map(Number);
+          p.aim(yaw,pitch);p.syncCamera(ctx.settings);
+        }
         if(env.SUBJECT&&!field){
           const [a,b,c]=env.SUBJECT.split(',').map(Number);
           const goal=animal.skull.localToWorld(new T.Vector3(a,b,c));
@@ -331,4 +336,3 @@ async function difference(pathOff,pathOn) {
   }
   return {changed,readable,maxDelta,total};
 }
-

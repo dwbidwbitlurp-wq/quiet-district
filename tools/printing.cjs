@@ -643,6 +643,188 @@ function mesh(){
     }
   }
 }
+
+// The old print shop used to supply the conservatory and the streetcar
+// line. Two-ink posters, uncoated stock, a weathered station clock and an
+// arrivals sheet share this small cutout atlas. Draw at final print size.
+function headOfFlower(x,y,r,turn){
+  g.save();g.translate(x,y);g.rotate(turn);
+  for(let pass=0;pass<2;pass++){
+    for(let n=0;n<14;n++){
+      const a=tau*(n+.43*pass)/14;
+      g.save();g.rotate(a);
+      const h=r*rand(.88,1.14)*(pass?.86:1);
+      const p=[[-r*.143,0],[-r*.203,-h*.689],[r*.057,-h],[r*.214,-h*.578],[r*.1,0]];
+      poly(pass?'#d5a040':'#a3682f',p);
+      line('#82572f',1.31,[[0,-h*.409],[r*.055,-h*.863]]);
+      g.restore();
+    }
+  }
+  ellipse('#553724',0,0,r*.481,r*.48);
+  for(let j=0;j<93;j++){
+    const t=j*2.39,d=Math.sqrt(j/93)*r*.456;
+    ellipse(j>66?'#b47931':'#7b5834',Math.cos(t)*d,Math.sin(t)*d,1.214,1.307);
+  }
+  g.restore();
+}
+function bloomPrint(){
+  const ink='#29493e',paper='#e9d8b0',mint='#849176';
+  rect(paper,0,0,W,H);stroke(ink,15,15,W-30,H-30,4);stroke(ink,21,21,W-42,H-42,1.3);
+  text('R I V E R T O N',ink,160,40,20,'Barlow Condensed',231,700);
+  rect(ink,25,61,270,236);ellipse('#a4aa78',160,177,119,107);
+  ellipse('#e3bb5a',193,135,47,47);
+  for(let i=0;i<18;i++){
+    const x=42+i*13.85,base=215+rand(-32,14);
+    poly(i%2?mint:'#697e62',[[x-15,249],[x,base],[x+17,249]]);
+  }
+  for(const s of [-1,1]) {
+    const x=v=>160+s*v;
+    for(const z of [0,6]){
+      line(paper,z?1.4:3.3,[[x(0),114+z],[x(6),124+z],[x(38),142+z],[x(60),166+z],
+        [x(73),195+z],[x(118),217+z],[x(118),244]]);
+    }
+    for(const [w,h] of [[6,127],[24,138],[38,147],[59,169],[74,197],[94,211]]){
+      line(ink,2.4,[[x(w),h],[x(w),262]]);
+    }
+    line(paper,2.2,[[x(0),166],[x(58),166]]);
+    line(paper,2.8,[[x(0),195],[x(75),195]]);
+    line(ink,5.6,[[x(57),292],[x(67),248],[x(86),206]]);
+    for(const [px,py,a] of [[41,264,s*.53],[86,245,-s*.43],[96,271,-s*.69]]){
+      ellipse(ink,x(px),py,31,9,a);
+      line(mint,1.7,[[x(px-22),py-22*Math.sin(a)*s],[x(px+22),py+22*Math.sin(a)*s]]);
+    }
+  }
+  rect(ink,145,204,30,51);line(paper,2.3,[[160,209],[160,254]]);
+  line(paper,3,[[160,117],[160,97]]);ellipse(paper,160,95,3.8,3.8);
+  headOfFlower(76,208,37,-.163);headOfFlower(242,211,42,.102);
+  headOfFlower(137,258,26,.438);headOfFlower(213,273,21,-.217);
+  text('SPRING FAIR',ink,160,338,82,'Bebas Neue',258);
+  line('#96632e',3,[[30,378],[290,378]]);
+  text('T H E   C O N S E R V A T O R Y',ink,160,402,23,'Barlow Condensed',259,700);
+}
+function railPrint(){
+  const ink='#263b47',pale='#e2d5b3',blue='#658790',red='#a75134';
+  rect(ink,0,0,W,H);rect(pale,13,16,294,416);
+  rect(blue,21,23,278,318);ellipse('#decfae',134,126,79,79);
+  poly('#a3b4a1',[[21,219],[21,137],[86,92],[159,173],[221,125],[299,208],[299,246]]);
+  for(let k=0;k<15;k++){
+    const x=k*18+22,top=rand(141,198);
+    rect(k%2?'#5c7978':'#3e5a59',x,top,rand(12,21),218-top);
+    if(k%4===0)rect('#374f50',x+2,top-12,9,13);
+  }
+  poly('#687b52',[[21,180],[299,225],[299,319],[21,314]]);
+  poly('#a2a577',[[21,237],[299,247],[299,335],[21,332]]);
+  poly(ink,[[21,264],[299,297],[299,341],[21,341]]);
+  const wire=[[21,116],[228,68],[298,44]];
+  line(ink,2.6,wire);line(ink,4.5,[[184,143],[139,91]]);
+  poly(ink,[[34,181],[68,149],[223,132],[277,156],[277,289],[68,263],[34,240]]);
+  poly(red,[[42,190],[74,168],[212,157],[266,171],[266,279],[76,256],[42,235]]);
+  for(let j=0;j<6;j++){
+    const x=79+j*21;
+    rect(pale,x,173-(x-79)*.069,16,34+(x-79)*.072);
+    rect(blue,x+3,176-(x-79)*.069,13,27+(x-79)*.072);
+  }
+  rect(pale,213,167,47,47);rect(blue,218,170,39,39);rect(ink,235,166,3,47);
+  line(pale,4.2,[[48,215],[76,219],[266,230]]);
+  ellipse(ink,93,262,16,18);ellipse(ink,189,272,18,19);
+  ellipse(blue,93,262,6,6);ellipse(blue,189,272,6,7);
+  for(const x of [214,252])ellipse(pale,x,252,4.8,5.4);
+  text('7',ink,234,244,27,'Bebas Neue',22);
+  rect(ink,21,23,278,43);
+  text('N O R T H   P A R K',pale,160,44,35,'Barlow Condensed',266,700);
+  text('HILL STREET',ink,160,376,58,'Bebas Neue',264);
+  text('V I A   W I L L O W',red,160,411,21,'Barlow Condensed',253,700);
+}
+function shopPrint(){
+  const ink='#542d27',red='#98482e',paper='#efe0b7',tan='#c99f66';
+  rect(paper,0,0,W,H);stroke(ink,12,12,W-24,H-24,3);stroke(ink,24,24,W-48,H-48,2);
+  text('RIVERTON',ink,160,64,62,'Bodoni Moda',252,700);
+  text('P R I N T   ·   B I N D E R Y',red,160,104,23,'Barlow Condensed',247,700);
+  for(const y of [125,328])line(ink,3.5,[[34,y],[286,y]]);
+  ellipse(tan,160,224,91,91);
+  for(let i=0;i<36;i++){
+    const a=i*tau/36,p=r=>[160+r*Math.cos(a),224+r*Math.sin(a)];
+    line(paper,1.17,[p(45),p(88)]);
+  }
+  poly(ink,[[64,299],[86,284],[92,223],[113,245],[109,281],[166,281],[150,196],[182,189],
+    [206,284],[245,298],[245,306],[64,306]]);
+  for(let k=0;k<2;k++){
+    const x=143+k*9;
+    ellipse(ink,x,225,47,54);ellipse(tan,x,225,38,46);
+    for(let i=0;i<8;i++)line(ink,6,[[x,225],[x+38*Math.cos(i*tau/8),225+47*Math.sin(i*tau/8)]]);
+    ellipse(ink,x,225,12,12);
+  }
+  line(ink,9,[[146,223],[207,194],[247,190],[249,173]]);
+  line(red,12,[[233,172],[265,167]]);
+  line(ink,5,[[152,225],[86,171],[78,164]]);rect(ink,55,156,56,11);
+  text('LETTERPRESS',red,160,366,56,'Bebas Neue',253);
+  text('BOOKS    TICKETS    CARDS',ink,160,403,20,'Barlow Condensed',245,600);
+}
+function timeBoard(){
+  const ink='#37392e',paper='#ddcfad',rust='#9a5a3d',blue='#3a555e';
+  const point=(angle,d)=>[160+d*Math.sin(angle),112-d*Math.cos(angle)];
+  g.save();g.beginPath();g.arc(160,112,106,0,tau);g.clip();
+  ellipse(ink,160,112,106,106);ellipse(paper,160,112,99,99);
+  ellipse('#696548',160,112,95,95);ellipse(paper,160,112,93,93);
+  for(let j=0;j<60;j++){
+    const hour=j%5===0,angle=j*tau/60;
+    line(ink,hour?3.8:1.55,[point(angle,91),point(angle,hour?80:86)]);
+    if(hour)text(String(j?j/5:12),ink,...point(angle,62),26,'Barlow Condensed',34,700);
+  }
+  line(ink,7.2,[point(-1.733,-17),point(-1.733,48)]);
+  line(ink,3.9,[point(3.254,-11),point(3.254,83)]);
+  line(rust,1.96,[point(.841,-14),point(.841,78)]);
+  ellipse(rust,160,112,6,6);
+  grunge(.77);g.restore();
+  g.save();g.beginPath();g.rect(6,231,308,210);g.clip();
+  rect(paper,6,231,308,210);rect(blue,12,239,296,49);
+  text('HILL ST.  /  ARRIVALS',paper,160,263,35,'Barlow Condensed',266,700);
+  for(let i=0;i<5;i++){
+    const y=303+i*25;
+    rect(i===1?rust:blue,15,y-4,9,11);
+    text(['05 : 40','07 : 15','08 : 10','10 : 55','13 : 10'][i],ink,74,y,19,'Barlow Condensed',57,600);
+    text(['NORTH PARK','WILLOW','RIVER MARKET','NORTH PARK','HARBOR'][i],ink,203,y,17,'Barlow Condensed',134,600);
+    line(ink,.98,[[15,y+12.5],[297,y+12.5]]);
+  }
+  grunge(.78);g.restore();
+}
+function bills(i){
+  if(i===3){timeBoard();return;}
+  g.save();g.beginPath();
+  const tear=(x,y,n,dx,dy)=>{
+    for(let k=0;k<n;k++){
+      const v=rand(-1.7,2.8)+(rand()>.914?rand(2,13):0);
+      const f=i===1?1.64:1;
+      const a=x+k*dx+Math.sign(dy)*-v*f,b=y+k*dy+Math.sign(dx)*v*f;
+      if(!k&&dx>0)g.moveTo(a,b);else g.lineTo(a,b);
+    }
+  };
+  tear(4,4,52,6,0);tear(316,4,i===2?60:68,0,6.45);
+  if(i===2){g.lineTo(316,387);g.lineTo(277,422);g.lineTo(258,434);g.lineTo(246,444);}
+  tear(i===2?246:316,444,i===2?40:52,-6,0);
+  tear(4,444,68,0,-6.47);
+  g.closePath();g.clip();
+  [bloomPrint,railPrint,shopPrint][i]();
+  grad(['#35271412','#ffffff00','#b3a26b1c','#41321b40'],0,0,W,H);
+  for(const [y,x] of [[117,43],[232,123],[337,204]]){
+    grad(['#382a1635','#f8eabd4f','#edd4ad00'],0,y,W,8,2);
+    line('#eeeac049',1.1,[[x,0],[x-8,H]]);
+  }
+  grunge(i===0?1.02:1.31);spray(.76);
+  // Paper fibres, exposed paste and patches washed away by rain.
+  g.globalCompositeOperation='destination-out';
+  for(let k=0;k<126;k++){
+    const x=rand(0,W),y=rand(0,H),size=k<8?rand(5,14):rand(.7,3.6);
+    const count=k<8?14:7;
+    const p=[];
+    for(let j=0;j<count;j++){
+      const a=j*tau/count,r=rand(.24,1.1)*size;
+      p.push([x+r*Math.cos(a),y+1.6*r*Math.sin(a)]);
+    }
+    poly('#000000e0',p);
+  }
+  g.restore();
+}
 function shades(i){
   // Two soft pools and two contact bands, entirely in alpha.
   const d=g.createImageData(W,H);
@@ -701,6 +883,7 @@ async function bake(id,cols,w,h,artist,grain,wear,q=90){
   await bake('marks',4,384,384,marks,18,.012,84);
   await bake('shades',2,256,256,shades,0,0,77);
   await bake('plates',4,256,98,plates,25,0,90);
+  await bake('bills',2,320,448,bills,12,0,82);
   await bake('mesh',1,256,256,mesh,0,0,86);
   await bake('optics',2,320,138,optics,14,0,94);
   await bake('sidewall',1,384,384,sidewall,12,0,90);

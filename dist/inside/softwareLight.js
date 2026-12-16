@@ -76,6 +76,8 @@ export function roomShade(tile,x,y,z,nx,ny,nz,r,g,b,out,floorLight=null){
     const glow=.086+.159*smooth(12,29.9,x)+.036*smooth(3,7.5,Math.abs(z+12))+
          .175*(1-smooth(0,4.9,Math.hypot(x-6.29,z+12)))+.2*(1-smooth(0,4.6,Math.hypot(x-22,z+19.56)));
     const ambient=glow*(.42+.75*upper)*(1-.58*smooth(6.6,11.4,y));
+    const pier=z< -16.468?Math.pow(2,-1.27*(((x-10.084)/1.42)**2+((y-1.368)/1.06)**2))*
+        (1-smooth(-18.026,-16.468,z))*(.41+.59*Math.max(0,-nx*.669+ny*.212+nz*.713)):0;
     const d=Math.max(0,29.52-x), floor=tile===3&&y<.22&&ny>.9;
     const warm=1.48+2.331*(1-smooth(.36,2.32,y));
     const indirect=warm*eastGate(z+.392*d,y+.449*d)*(.18+.82*Math.max(0,nx*.86+ny*.43+nz*.27))*
@@ -84,9 +86,9 @@ export function roomShade(tile,x,y,z,nx,ny,nz,r,g,b,out,floorLight=null){
     const bench=floor?seatContact(x,z):1;
     const occlusion=floor?(field?.65+.35*bench:bench)*(1-.72*(1-smooth(.31,1,Math.abs(x-25)))*(1-smooth(1.01,2.02,Math.abs(z+12)))):1;
     const a=mat*occlusion;
-    R=r*a*(ambient+.022+direct);
-    G=g*a*(ambient*.655+.021+direct*.666);
-    B=b*a*(ambient*.376+.019+direct*.315);
+    R=r*a*(ambient+.022+direct+.313*pier);
+    G=g*a*(ambient*.655+.021+direct*.666+.216*pier);
+    B=b*a*(ambient*.376+.019+direct*.315+.13*pier);
   } else {
     const door=1-smooth(.25,4.7,Math.hypot(x+13.1,z+29.3));
     const side=1-smooth(.24,4.98,Math.hypot(x+4.3,z+24));
@@ -97,10 +99,22 @@ export function roomShade(tile,x,y,z,nx,ny,nz,r,g,b,out,floorLight=null){
     R=r*mat*(ambient+direct);
     G=g*mat*(ambient*.9+direct*.764);
     B=b*mat*(ambient*.65+direct*.426);
+    // Local, direction-sensitive return from two differently oriented
+    // openings. Keep the unlit central floor and window frames in silhouette.
+    if(z> -22.45){
+      const tea=Math.pow(2,-1.68*(((x+7.31)/2.34)**2+((y-1.622)/1.21)**2))*
+          smooth(-22.45,-20.603,z)*(.231+.769*Math.max(0,-nx*.351+ny*.481-nz*.806))*mat;
+      R+=r*.19*tea;G+=g*.178*tea;B+=b*.133*tea;
+    }
+    if(x< -15.10){
+      const seat=Math.pow(2,-1.71*(((z+23.795)/2.733)**2+((y-1.511)/1.42)**2))*
+          (1-smooth(-17.23,-15.10,x))*(.14+.86*Math.max(0,nx*.855+ny*.496-nz*.151))*mat;
+      R+=r*.174*seat;G+=g*.166*seat;B+=b*.142*seat;
+    }
     // Match the projected spill on the damp return and the warmer pool
     // above the fan. Evaluate once at load on the ceiling's sparse grid.
     if(ceiling&&z< -22.1){
-      const hotspot=grit*Math.pow(2,-1.74*(((x+10.56)/4.49)**2+((z+26.86)/2.29)**2));
+      const hotspot=grit*Math.pow(2,-2.01*(((x+10.56)/4.49)**2+((z+26.86)/2.29)**2));
       R+=.119*hotspot;G+=.103*hotspot;B+=.064*hotspot;
     }
     if((tile===2||tile===7||tile===8)&&x> -12.21&&x< -11.54&&z> -29.49&&z< -28.81){

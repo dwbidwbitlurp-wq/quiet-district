@@ -61,6 +61,23 @@ def seed_geometry(p,n,f,head):
     strength=rng.uniform(-1.,1.,size=len(sites))
     return np.column_stack((q[sites],norm[sites],radii[sites],strength)).astype('<f4')
 
+def lower_orbit(p,n):
+    # Shape the soft rim immediately under the moving lower eyelid. Keep
+    # its coat in the undeformed UV frame, as on the articulated neck. The
+    # displacement is bilateral; transform normals with the same Jacobian.
+    x,y,z=p.T
+    a,b=(x+.116)/.062,(y-.041)/.031
+    dz=np.clip((np.abs(z)-.094)/.034,0,1)
+    w=dz*dz*(3-2*dz)
+    rise=.0103*np.exp(-a*a-b*b)
+    delta=rise*w*np.sign(z)
+    p=p.copy()
+    p[:,2]+=delta
+    grad=np.column_stack((-2*a*delta/.062,-2*b*delta/.031,
+                          6*dz*(1-dz)*rise/.034))
+    n=n-grad*(n[:,2:3]/(1+grad[:,2:3]))
+    return p,n/np.linalg.norm(n,axis=1,keepdims=True)
+
 def prepare(name,size):
     data=np.load(OUT/f'{name}-uv.npz')
     p,n,f,uv=[data[k] for k in ('p','n','f','uv')]
@@ -80,6 +97,15 @@ def prepare(name,size):
         fp.write(f.astype('<u4').tobytes())
         fp.write(seeds.tobytes())
     print(name,len(seeds),'patch sites')
+    if name in ('head','headLite'):
+        before=p
+        p,n=lower_orbit(p,n)
+        def area(points):
+            a,b,c=points[f].transpose(1,0,2)
+            return np.cross(b-a,c-a)
+        # A local crease cannot reverse a face or leave a degenerate patch.
+        assert ((area(before)*area(p)).sum(1)>0).all()
+        assert np.isfinite(n).all()
     return packed(p,n,uv,f)
 
 def packed(p,n,uv,f):

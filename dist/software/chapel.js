@@ -9,23 +9,31 @@ function pane(x,y,width,base,shoulder,tip){
   const u=Math.abs(x),h=tip-shoulder,k=(h*h-width*width)/(2*width);
   const a=u+k,b=Math.max(0,y-shoulder);
   const rim=width+k-Math.sqrt(a*a+b*b);
-  return unit((Math.min(y-base,rim)+.047)/.115)*(.09+.91*unit((Math.min(u,Math.abs(y-base-(shoulder-base)*.56))-.04)/.065));
+  return unit((Math.min(y-base,rim)+.037)/.094)*(.09+.91*unit((Math.min(u,Math.abs(y-base-(shoulder-base)*.56))-.042)/.053));
 }
 function east(z,y) {
   const u=Math.abs(z+12),dy=y-8.28;
   const r=Math.sqrt(u*u+dy*dy);
-  const rose=(1-unit((r-1.775)/.07))*(.13+.87*unit((Math.min(u,Math.abs(dy))-.08)/.06))*
+  const rose=(1-unit((r-1.775)/.07))*(.13+.87*unit((Math.min(u,Math.abs(dy))-.103)/.06))*
     (.37+.63*unit((Math.min(Math.abs(r-1.19),Math.abs(r-1.48))-.018)/.038));
-  return Math.max(pane(u-4.45,y,1.185,1.37,5.48,7.88),rose);
+  const paneLight=Math.max(pane(u-4.45,y,1.185,1.37,5.48,7.88),rose);
+  // High byte: soft amber return from haze beyond the altar. Low byte:
+  // sharp window silhouette. Sample both from one view-dependent ray.
+  const a=(z+11.48)/2.392,b=(y-4.364)/2.77;
+  const mist=Math.exp(-1.3024*(a*a+b*b));
+  return Math.round(255*paneLight)|(Math.round(255*mist)<<8);
 }
 function side(x,y) {
   if(x>20&&x<24)return 1-unit((y-3.4)/1.3);
   const center=x<10.65?8.35:x<15.32?13:x<20?17.68:27;
   return pane(x-center,y,1.135,1.9,6.42,8.48);
 }
-function stencil(start,w,h,shape) {
-  const result=new Uint8Array(w*h);
-  for(let i=0,k=0;i<h;i++)for(let j=0;j<w;j++)result[k++]=Math.round(255*shape(start+(j+.5)/32,(i+.5)/32));
+function stencil(start,w,h,shape,combined=false) {
+  const result=combined?new Uint16Array(w*h):new Uint8Array(w*h);
+  for(let i=0,k=0;i<h;i++)for(let j=0;j<w;j++){
+    const value=shape(start+(j+.5)/32,(i+.5)/32);
+    result[k++]=combined?value:Math.round(255*value);
+  }
   return result;
 }
 const sample=(tex,x,z)=>(tex.data[(Math.floor(z*tex.h)&tex.hm)*tex.w+(Math.floor(x*tex.w)&tex.wm)]&255)/255;
@@ -38,11 +46,10 @@ export function bindGlaze(floors,atlas){
   for(let j=0,k=0;j<height;j++)for(let i=0;i<width;i++,k++){
     const x=x0+i/scale,z=z0+j/scale;
     const pool=sample(broad,x*.165+.38,z*.165+.13);
-    const gloss=unit((pool-.22)/.6)*Math.max(.01,pool-.19);
     const texture=sample(streak,x/3.07,z/5.4);
-    film[k]=Math.round(255*texture)|(Math.round(255*gloss)<<8);
+    film[k]=Math.round(255*texture)|(Math.round(255*pool)<<8);
   }
-  field.east=stencil(-20,512,336,east);
+  field.east=stencil(-20,512,336,east,true);
   field.side=stencil(6,768,278,side);
   if(floors.home)bindHome(floors.home,broad,streak);
 }
@@ -51,24 +58,29 @@ export function glaze(field,x,y,z,rx,ry,rz,d2,red){
   const u=Math.max(0,Math.min(field.width-1,Math.round((x-field.x0)*field.scale)));
   const v=Math.max(0,Math.min(field.height-1,Math.round((z-field.z0)*field.scale)));
   const film=field.film[v*field.width+u];
-  const gloss=(film>>8)/255;if(gloss===0)return 0;
+  const pool=(film>>8)/255;
+  if(pool<.19)return 0;
   const detail=red*(y>.16?180/(255*132):180/(255*104));
-  const strength=gloss*clamp((detail-.43)*2.35);
+  const strength=clamp((detail-.418)*2.35);
   if(!strength)return 0;
   const k=1/Math.sqrt(d2);
   const vx=rx*k+((film&255)/255-.72)*.063,vy=-ry*k,vz=rz*k+(detail-.72)*.063;
-  let amount=0;
+  const pooling=unit((pool+.16*(detail-.65)-.22)/.6);
+  let amount=0,mist=0;
   if(vx>.04){
     const t=Math.min(80,(29.63-x)/vx),px=20+z+vz*t,py=y+vy*t;
-    if(px>=0&&px<16&&py>=0&&py<10.5)
-      amount+=field.east[(px*32|0)+512*(py*32|0)]*(.417/255)*unit((vx-.04)*5);
+    if(px>=0&&px<16&&py>=0&&py<10.5){
+      const shape=field.east[(px*32|0)+512*(py*32|0)];
+      amount+=(shape&255)*(.479/255)*unit((vx-.04)*5);
+      mist=(shape>>>8)/255*unit((vx-.14)/.41)*(.051+.183*pooling);
+    }
   }
   if(vz<-.04){
     const t=Math.min(80,(19.63+z)/-vz),px=x+vx*t-6,py=y+vy*t;
     if(px>=0&&px<23.9&&py>=0&&py<8.68)
-      amount+=field.side[(px*32|0)+768*(py*32|0)]*(.22/255)*unit((-vz-.04)*5);
+      amount+=field.side[(px*32|0)+768*(py*32|0)]*(.225/255)*unit((-vz-.04)*5);
   }
-  return amount*strength*(1-vy)*(1-vy);
+  return (amount*pooling*Math.max(.01,pool-.19)+mist)*strength*(1-vy)*(1-vy);
 }
 
 // North wall of the abandoned flat. Bake the two windows, the broken wall,

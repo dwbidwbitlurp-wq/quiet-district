@@ -36,7 +36,7 @@ export function createSoftwareRenderer(canvas,THREE) {
   const quality=()=>LEVEL[ctx?.settings?.quality??ctx?.quality]??2;
   function buffer(ctx2d,w,h){
     const image=ctx2d.createImageData(w,h);
-    return {width:w,height:h,image,pixels:new Uint32Array(image.data.buffer),
+    return {width:w,height:h,image,still:false,pixels:new Uint32Array(image.data.buffer),
       depth:new Float32Array(w*h),role:new Uint8Array(w*h),shadows,sky,water,pond,floors};
   }
   function fit() {
@@ -117,6 +117,7 @@ export function createSoftwareRenderer(canvas,THREE) {
       const c=canvas.getContext('2d',{alpha:false});
       if(!c||!canvas.width||!canvas.height)return null;
       const target=buffer(c,canvas.width,canvas.height);
+      target.still=true;
       draw(scene,camera,target,c,quality());
       return canvas;
     }catch{

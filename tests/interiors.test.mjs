@@ -138,7 +138,17 @@ test('finite material, vertex and software irradiance data for every batch',()=>
     for(const attr of Object.values(g.attributes))assert.ok(attr.array.every(Number.isFinite),obj.name);
     const {position:p,roomTile:t,normal:n,color:c,roomTrim:trim}=g.attributes;
     if(!t)continue;
-    if(!ctx.software)assert.equal(trim.count,p.count);
+    if(!ctx.software){
+      assert.equal(trim.count,p.count);
+      assert.equal(trim.itemSize,2);
+      assert.ok(trim.array instanceof Int16Array);
+      assert.ok(g.attributes.uv.array instanceof Float32Array);
+      for(let i=0;i<t.count;i++){
+        const a=trim.getX(i),b=trim.getY(i);
+        if(t.getX(i)===6){assert.ok(a>=0&&b>=0&&b<=3);continue;}
+        if(a||b)assert.ok(a&&b&&Math.abs(a)<32767&&Math.abs(b)<32767);
+      }
+    }
     assert.ok(g.index.array.every(v=>v<p.count));
     assert.equal(t.count,p.count);
     if(!ctx.software)continue;
@@ -285,7 +295,7 @@ test('packed surfaces retain unit normals, dark colour precision and pinned fabr
         free++;
       }
     }
-    assert.ok(bytes/vertices<=(ctx.software?31:38));
+    assert.ok(bytes/vertices<=(ctx.software?31:34));
     assert.ok(free>60&&pinned>10);
     moving.push(free);
     const mat=rooms[0].children.find(o=>o.geometry?.attributes.roomTile).material;
@@ -603,5 +613,49 @@ test('rose has leaded panes around two broad mullions; brass rests against the s
       assert.equal(material(board),0);
       assert.ok(board.distance-relief.distance<=.13);
     }
+  }
+});
+
+test('bound hymnals sit on their shelves; loose end volumes rest against the stile',()=>{
+  for(const {rooms} of [high,basic]){
+    const chapel=rooms.find(g=>g.userData.area==='chapel');
+    const rows=[12,12,3,12].map(n=>Array.from({length:n},()=>new THREE.Box3()));
+    for(const obj of chapel.children.filter(o=>o.name.includes('hymn cupboard'))){
+      const {roomTile:t,position:p}=obj.geometry.attributes;
+      for(let k=0;k<t.count;k++){
+        if(t.getX(k)!==6)continue;
+        const x=p.getX(k),y=p.getY(k),z=p.getZ(k);
+        if(z< -18.84||z> -18.214||x<9.236||x>10.556)continue;
+        const i=Math.floor((y-.24)/.421);
+        if(!rows[i]||(i===2&&x>9.584))continue;
+        const j=Math.min(11,Math.round((x-9.289)/.093));
+        rows[i][j].expandByPoint(new THREE.Vector3(x,y,z));
+      }
+    }
+    rows.forEach((shelf,i)=>{
+      const base=.2505+.421*i;
+      let edge=9.234;
+      for(const {min,max} of shelf){
+        assert.ok(Math.abs(min.y-base)<1e-5&&max.y<base+.348);
+        assert.ok(min.x>edge&&max.x<=10.55201);
+        edge=max.x;
+      }
+      if(i!==2)assert.ok(Math.abs(edge-10.552)<1e-5);
+    });
+  }
+});
+
+test('reflected daylight models the enamel, upholstery and hymnals without a global exposure lift',()=>{
+  const col=new THREE.Color();
+  function luma(t,x,y,z,n){
+    roomShade(t,x,y,z,...n,.2,.2,.2,col);
+    return .213*col.r+.715*col.g+.072*col.b;
+  }
+  for(const [t,x,y,z,n] of [[4,-7.3,1.52,-20.13,[0,0,-1]],
+                           [6,-17.83,1.16,-23.667,[1,0,0]],
+                           [6,9.709,1.38,-18.31,[0,0,1]]]){
+    const facing=luma(t,x,y,z,n);
+    const back=luma(t,x,y,z,n.map(v=>-v));
+    assert.ok(facing>back*1.35,JSON.stringify({t,x,y,z,facing,back}));
   }
 });

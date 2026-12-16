@@ -259,7 +259,7 @@ function ear(T,skull,s,lite,material) {
 function eye(T,skull,s,lite) {
   const lens=new Sculpture(T),lids=new Sculpture(T),gloss=new Sculpture(T);
   const pivot=new T.Group();
-  pivot.position.set(-.128,.065,s*.1515);
+  pivot.position.set(-.128,.065,s*.1486);
   pivot.rotation.y=-s*.399;
   pivot.name='Глаз';skull.add(pivot);
   // A convex tear film, dark limbus, radially varied amber iris and a
@@ -269,21 +269,24 @@ function eye(T,skull,s,lite) {
   let previous=null;
   for(const [rx,ry,col] of [
     [.0001,.0001,0x11100f],[.017,.0088,0x100f10],[.024,.0122,0x1d1614],
-    [.027,.0146,0x704126],[.032,.0188,0x9b6036],[.037,.0234,0x754626],
+    [.027,.0146,0x855133],[.032,.0188,0xac6e40],[.037,.0234,0x744429],
     [.042,.027,0x362017],[.049,.032,0x261a14]]){
     const row=[];
     for(let j=0;j<sides;j++){
-      const a=TAU*j/sides,x=rx*cos(a),y=ry*sin(a)-x*.059;
+      const a=TAU*j/sides;
+      // Slight asymmetry in the amber fibres where they meet the pupil.
+      const fibre=ry>.012&&ry<.021?.969+.053*sin(5*a+.71*s)+.034*cos(16*a+37*ry):1;
+      const x=rx*cos(a)*fibre,y=ry*sin(a)*fibre-x*.059;
       // More light reaches the lower iris. Dark, irregular radial streaks
       // retain the impression of depth even on the fallback rasterizer.
-      const streak=.921+.24*cos(j*2.35)+.19*sin(j*4.18+.28*s);
-      const value=streak*(.89-.38*sin(a)-.12*abs(cos(a)));
+      const streak=.918+.212*cos(j*2.35+53*ry)+.176*sin(j*4.18+.28*s-31*ry);
+      const value=streak*(.99-.47*sin(a)-.13*abs(cos(a)));
       // Recess the limbus beyond the almond opening. Otherwise the curved
       // cornea can poke through a partially shut lid and flash in close-ups.
       const ax=x/.0428;
       const ay=(y+.059*x)/((sin(a)>0?.0269:.0219)*(1-.18*sat(abs(ax))));
       const edge=sat((ax*ax+ay*ay-.89)/.44);
-      const bevel=edge*edge*(3-2*edge)*(lite?.008:.0038);
+      const bevel=edge*edge*(3-2*edge)*(lite?.009:.0077);
       row.push(lens.vertex(x,y,(depth(x,y)-bevel)*s,col,value));
     }
     if(previous)lens.join(previous,row,s<0);
@@ -308,17 +311,19 @@ function eye(T,skull,s,lite) {
     const upper=sign>0;
     const rings=[
       [.0428, .0269,.0219,.0015,1.00,0x201612],
-      [.0454, .0294,.0248,.0028, .86,0x362017],
-      [.0482, .0352,.0309,.0017, .54,0x735142],
-      [.0530, .0408,.0370,-.0002,.19,0x926749],
-      [.0600, .0510,.0470,-.015, .00,0xa27d56]
+      [.0454, .0294,.0248,.0021, .86,upper?0x362017:0x43281c],
+      [.0485, .0352,.0316,upper?.0017:-.0006,.54,upper?0x735142:0x563320],
+      [.0530, .0408,.0370,upper?-.0002:-.0052,.19,upper?0x966d50:0x704428],
+      [.0600, .0510,.0470,-.015, .00,upper?0xa27d56:0x8c6441]
     ];
     for(let j=0;j<=count;j++) {
       const row=[],a=j*Math.PI/count,c=cos(a),arc=sin(a)*(1-.18*abs(c));
       for(let k=0;k<rings.length;k++){
         if(lite&&k===3)continue;
         const [rx,up,lo,dz,w,col]=rings[k];
-        const x=rx*c, y=(upper?up:-lo)*arc-.059*x;
+        // The angular iris opening blends into a round, recessed lower socket.
+        const rounding=k<2?arc:sin(a)*(1-.18*c*c);
+        const x=rx*c, y=(upper?up:-lo)*rounding-.059*x;
         const shut=mix(y,-.008*arc-.059*x,w);
         const t=k>2?(k===3?.48:.93):0;
         const z=mix(depth(x,y)+dz,.004-.27*x+dz,t);
@@ -367,7 +372,7 @@ function eye(T,skull,s,lite) {
   const pieces=lite?6:14;
   for(let i=0;i<=pieces;i++) {
     const u=i/pieces,x=-.031+.054*u;
-    const crest=.0038+.0069*sin(u*Math.PI)-.095*x;
+    const crest=.0038+.0069*sin(u*Math.PI)-.095*x+.00039*sin(6.7*u+s);
     const width=.00022+.0034*sin(u*Math.PI);
     const row=[];
     for(const [dy,col] of [[-1,0x161b1f],[0,0x414649],[1,0x282f32]]) {

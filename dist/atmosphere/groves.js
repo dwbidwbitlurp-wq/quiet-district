@@ -16,7 +16,7 @@ const trees = [
   [8.44,-38.7,8.66,4.27,-1.32],[12.6,-34.7,6.77,2.93],
   [18.4,-23.3,5.76,2.27],[18.8,-33.5,5.03,2.06], [27.4,-27.35,7.1,3.86],
   [-20.95,-42.47,6.28,2.96],[-8.26,-42.78,4.05,1.89],
-  [-3.24,-58.63,6.12,2.77,.18,0,'willow'],[-1.53,-55.82,3.65,1.33,.16,0,'pale'],
+  [-3.24,-58.63,6.12,1.82,.18,0,'willow'],[-1.53,-55.82,3.65,1.08,.16,0,'pale'],
   [14.76,-49.74,7.31,3.49],[21.4,-47.98,5.97,2.65],[25.6,-53.3,8.21,4.2],
   [10.26,-59.35,5.19,2.2],[15.2,-64.35,4.51,2.13],
   [2.4,-66.8,6.3,2.74],[-15.46,-67.12,4.83,2.33,-.44],
@@ -64,9 +64,9 @@ export function makeGroves(ctx,paint,wood) {
       }
       return trunk[trunk.length-1];
     }
-    const tint=willow?[1.23,1.21,.86]:pale?[1.1,1.29,1.15]:
+    const tint=willow?[1.21,1.41,1.06]:pale?[1.1,1.29,1.15]:
       rand()<.48?[1,1,.86]:[1.15,1.06,.87];
-    const bright=pale?1.52:willow?1.24:a(.83,1.41);
+    const bright=pale?1.52:willow?1.92:a(.83,1.41);
     const type=rand()<.5?P.lime:P.oak;
     branch(trunk,far?5:12,pale?1.73:a(.74,1.17),.082);
     if(!far)for(let i=0;i<5;i++){
@@ -91,8 +91,9 @@ export function makeGroves(ctx,paint,wood) {
     const spray=(sprite,px,py,pz,w,h,yaw,pitch,nx,ny,nz,lum,level)=>{
       // The fine leaflets of the baked silhouettes reach further towards
       // the edges than the compact clumps in the fallback drawing.
-      w*=.925;
-      h*=.962;
+      // Narrow sprays let light through the hanging willow fronds.
+      w*=willow?.67:.925;
+      h*=willow?.76:.962;
       if(pitch>.82)pitch*=.78;
       const sine=Math.sin(pitch)*h, xlean=-Math.sin(yaw)*sine;
       const zlean=Math.cos(yaw)*sine, vertical=Math.cos(pitch)*h;
@@ -139,7 +140,7 @@ export function makeGroves(ctx,paint,wood) {
           const d=a(-.84,.84),lx=tipX+dx*.44-dz*d,lz=tipZ+dz*.44+dx*d;
           const len=clamp(a(1.47,3.46),1.25,tipY-.67);
           card(P.fringe,lx,tipY-len+.18,lz,a(.78,1.74),len,angle+Math.PI*.5+a(-.52,.52),
-            bright*a(.78,1.14),{tall:true,tint,level:j<4?0:1,wind:.56,hanging:true,
+            bright*a(.78,1.14),{tall:true,tint,bottom:1.09,level:j<4?0:1,wind:.56,hanging:true,
               leanX:-dx*.1,leanZ:-dz*.1,nx:dx*.55,ny:.79,nz:dz*.55,flip:j%2===0});
         }
       }
@@ -312,8 +313,14 @@ export function makeGroves(ctx,paint,wood) {
       tall:true,wind:.37,level:0,ny:.21,nz:1,hanging:true,flip:true});
     card(P.vine,7.38,1.91,-42.44,.45,1.21,.24,.71,{
       tall:true,wind:.32,level:0,ny:.31,nz:1,hanging:true,leanX:.19});
-    // A few fine strands interrupt the bright edges while leaving the
-    // central approach and the animal's profile clear.
+    // Fine leaves shade the inner side of the fork, high enough to leave the
+    // opening intact for both standing and crouched visitors.
+    card(P.fringe,5.46,3.09,-42.07,.62,.75,-.24,.52,{
+      tall:true,wind:.32,level:0,ny:.31,nz:1,hanging:true,leanX:.04});
+    card(P.fringe,5.66,3.23,-42.04,.55,.72,.24,.63,{
+      tall:true,wind:.37,level:0,ny:.32,nz:1,hanging:true,leanX:-.07,flip:true});
+    card(P.vine,5.92,3.35,-42.10,.29,.71,.12,.58,{
+      tall:true,wind:.34,level:0,ny:.31,nz:1,hanging:true,leanX:.055,flip:true});
     card(P.vine,5.65,1.89,-41.20,.26,1.58,-.14,.47,{
       tall:true,wind:.23,level:0,ny:.31,nz:1,hanging:true,leanX:.09,leanZ:.04});
     card(P.fringe,5.58,2.38,-41.32,.37,1.06,.17,.46,{
@@ -410,6 +417,9 @@ export function makeGroves(ctx,paint,wood) {
     ];
     for(const entry of bushes)bush(...entry);
     ivy({x:-15.79,y:5.91,z:-9.71,width:.83,height:1.26,dx:1,dz:0,light:.82},6019);
+    // Outside the retaining bank: frame, but never block, the distant trail.
+    tree(-16.98,-75.5,8.63,4.26,.15,0,'far');
+    tree(-11.68,-80.33,10.76,4.01,-.25,0,'far');
     undergrowth();
     arch();
     let id=98;

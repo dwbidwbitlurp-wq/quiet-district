@@ -27,6 +27,7 @@ function fixture(...meshes) {
   let stamp=0;
   return {world,scene,camera,render(opts={}){
     scene.updateMatrixWorld(true);
+    f.still=!!opts.still;
     cameraFrame(f,camera,opts.quality??2,++stamp,opts);
     drawWorld(f,world);return f;
   }};
@@ -79,6 +80,70 @@ test('perspective UV interpolation stays correct on a steeply tilted panel',()=>
     assert.equal(output.pixels[64*128+sample]&255,8*Math.floor(u*16));
   }
 });
+test('a detached photo smooths magnified texels without blurring the live pass',()=>{
+  const f=fixture(plane()),mat=f.world.packets[0].mat;
+  const map=texture(2,2,red);map.data.set([red,blue,green,0xffffffff]);
+  mat.texture=[map];mat.repeatS=mat.repeatT=false;
+  const normal=f.render().pixels.slice();
+  assert.equal(new Set(normal).size,4);
+  const still=f.render({still:true}).pixels;
+  for(const [x,y] of [[0,0],[32,32],[63,63],[64,64],[95,95],[127,127]]){
+    const c=still[y*128+x];
+    const u=Math.min(1,Math.max(0,(x+.5)/64-.5));
+    const v=Math.min(1,Math.max(0,(y+.5)/64-.5));
+    // Blue rises across U. The untextured fixture has no flipY, so
+    // green falls from bottom to top. Alpha is opaque at every corner.
+    assert.ok(Math.abs((c>>>16&255)-255*u)<1);
+    assert.ok(Math.abs((c>>>8&255)-255*(1-v))<1);
+    assert.equal(c>>>24,255);
+  }
+  assert.deepEqual(f.render().pixels,normal,'the live pass should stay unchanged after a photo');
+});
+
+test('photo sampling respects wrap and alpha padding at cutout edges',()=>{
+  const f=fixture(plane()),mat=f.world.packets[0].mat;
+  const map=texture(2,1,red);
+  mat.texture=[map];mat.repeatS=true;
+  map.data[1]=blue;
+  let still=f.render({still:true}).pixels;
+  for(const x of [0,127]){
+    const c=still[64*128+x];
+    assert.ok(Math.abs((c&255)-127.5)<3);
+    assert.ok(Math.abs((c>>>16&255)-127.5)<3);
+  }
+  // Transparent green is intentionally poisoned padding. It must not
+  // darken, tint or take depth from the opaque red half of this leaf.
+  map.data[1]=0x0000ff00;
+  mat.cutout=128;mat.repeatS=false;
+  const mask=f.render({still:true});
+  assert.equal(mask.pixels[center-1],red);
+  assert.equal(mask.depth[center],0);
+  assert.equal(mask.depth[center-1],1);
+  assert.equal(mask.depth[center+2],0);
+});
+
+test('filtered photo spans retain tint, depth, cutout transparency and additive light',()=>{
+  const front=plane(0xffffff,-1),back=plane(0x040608,-3,6,6);
+  front.material.transparent=true;front.material.opacity=.6;
+  front.material.vertexColors=true;front.material.depthWrite=false;
+  front.geometry.setAttribute('color',new T.Float32BufferAttribute([
+    .4,.4,.7, .65,.93,.6, .8,.75,.9, .35,.12,.33
+  ],3));
+  const f=fixture(back,front);
+  const surface=f.world.packets.find(p=>p.mesh===front).mat;
+  surface.texture=[texture(4,4,0x88aa9977)];
+  for(const additive of [false,true]){
+    surface.additive=additive;
+    const preview=f.render().pixels.slice();
+    const still=f.render({still:true});
+    assert.ok(new Set(still.pixels).size>90,'lost perspective tint');
+    assert.ok(still.depth.every(x=>Math.abs(x-1/3)<1e-6),'lost underlying depth');
+    for(let i=0;i<preview.length;i++)for(const shift of [0,8,16]){
+      assert.ok(Math.abs((still.pixels[i]>>>shift&255)-(preview[i]>>>shift&255))<=1);
+    }
+  }
+});
+
 test('near clipping a triangle through the eye plane yields finite, bounded depth',()=>{
   const tri=new T.BufferGeometry();
   tri.setAttribute('position',new T.Float32BufferAttribute([-.45,-.55,-1,.45,-.55,-1,0,.40,.48],3));
@@ -332,6 +397,10 @@ test('damp boards reflect both chapel walls, not the mullions or non-reflective 
   assert.equal(value(29.63,4.7,-6.93),0);
   bindGlaze({chapel:field},atlas);
   const east=value(29.63,4.7,-6.93),north=value(12.4,3.2,-19.63);
+  // The bright cloud above the altar has a soft return of its own,
+  // even where no traced edge intersects a bright pane.
+  const mist=value(29.63,4.364,-11.48);
+  assert.ok(mist>.04&&mist>value(29.63,1.725,-11.48)*1.5);
   assert.ok(east>.04&&north>.02,'reflections missing');
   assert.ok(value(29.63,4.7,-7.55)<east*.26);
   assert.ok(value(13,3.2,-19.63)<north*.26);
@@ -519,6 +588,34 @@ test('daylight, the shady arch and warm interiors have bounded, reversible displ
     const current=ramp(-5+i*.01,-24,true);
     assert.ok(current.every((v,k)=>Math.abs(v-previous[k])<=3));
     previous=current;
+  }
+});
+
+test('the atmospheric opening blends distant rooftops with the sky, not with the player',()=>{
+  const f=frame(3,1),camera=new T.PerspectiveCamera(.1,3,.05,580);
+  const scene={fog:new T.FogExp2(0xdedce0,.03255)};
+  camera.position.set(7.085,1.06,-38.43);
+  camera.rotation.set(.29187,.13962,0,'YXZ');
+  cameraFrame(f,camera,0,1,{});
+  f.sky={pixels:new Uint32Array(4).fill(0xffe6dcd8),width:2,height:2};
+  function shot(mist,lens,light=1.15){
+    f.depth.set([1/152,0,2]);f.role.fill(TILE.noShade);f.pixels.fill(0xff685043);
+    finishLight(f,{scene,air:{mist},settings:{lens}},light);
+    return f.pixels.slice();
+  }
+  const gap=(a,b)=>Math.max(...[0,8,16].map(k=>Math.abs((a>>>k&255)-(b>>>k&255))));
+  for(const lens of [true,false]){
+    const clear=shot(0,lens),thick=shot(1,lens);
+    assert.ok(gap(thick[0],thick[1])<8,'strong line between sky and fog');
+    assert.ok(gap(thick[0],thick[1])<gap(clear[0],clear[1]),'mist increased the seam');
+    assert.ok(gap(thick[2],clear[2])<2,'mist painted the foreground');
+    assert.deepEqual(shot(0,lens),clear);
+    let previous=clear;
+    for(let i=1;i<=80;i++){
+      const current=shot(i/80,lens);
+      for(let j=0;j<3;j++)assert.ok(gap(current[j],previous[j])<=2,'abrupt weather transition');
+      previous=current;
+    }
   }
 });
 

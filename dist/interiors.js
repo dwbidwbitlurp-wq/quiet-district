@@ -247,6 +247,11 @@ const surface=`
       v*=mix(1.,cornice*recess,an.z);
       vec3 indirect=vec3(1.,.663,.38)*v*(.44+yn*.70)*overhead;
       indirect+=vec3(.027,.026,.023);
+      // The bright pier beside the hymn cupboard sends a narrow return
+      // along the woodwork, grazing the lettering on the books.
+      vec2 pier=(p.xy-vec2(10.084,1.368))/vec2(1.42,1.06);
+      float library=exp2(-1.27*dot(pier,pier))*(1.-smoothstep(-18.026,-16.468,p.z));
+      indirect+=vec3(.313,.216,.13)*library*(.41+.59*max(.0,dot(N,vec3(-.669,.212,.713))));
       float glass=ct(10.,vec2(p.x*.408,p.z*.465));
       float spill=visibility.x*sun*(.04+lambert)*(.37+glass*glass*1.05)*2.65;
       float t0=max(.0,29.52-p.x);
@@ -283,6 +288,15 @@ const surface=`
       float port=1.-smoothstep(.0,3.6,distance(p.xz,vec2(-13.,-19.33)));
       vec3 ambient=vec3(.047,.039,.034)*(.45+.76*yn)
                   +vec3(.043,.047,.032)*(opening+side+port)+vec3(.28,.326,.219)*atrium;
+      // Diffuse return from the open wall onto the tableware, and from
+      // the east doorway onto the old sofa. These pools stay anchored to
+      // the receiving walls; the window jambs and ceiling are not lifted.
+      vec2 dresser=(p.xy-vec2(-7.31,1.622))/vec2(2.34,1.21);
+      vec2 seat=(p.zy-vec2(-23.795,1.511))/vec2(2.733,1.42);
+      float tea=exp2(-1.68*dot(dresser,dresser))*smoothstep(-22.45,-20.603,p.z);
+      float lounge=exp2(-1.71*dot(seat,seat))*(1.-smoothstep(-17.23,-15.10,p.x));
+      ambient+=vec3(.19,.178,.133)*tea*(.231+.769*max(0.,dot(N,vec3(-.351,.481,-.806))));
+      ambient+=vec3(.174,.166,.142)*lounge*(.14+.86*max(0.,dot(N,vec3(.855,.496,-.151))));
       vec3 direct=vec3(1.,.764,.426)*lux*(.03+lambert)*1.61;
       col=albedo*(ambient*visibility.z+direct);
       if(m==3.&&n.y>.9&&p.z< -27.82){
@@ -322,16 +336,38 @@ const surface=`
         // Pale light reflected from the missing wall picks out the damp
         // ceiling behind the five blades. The fan itself remains in shadow.
         vec2 spillUv=(p.xz-vec2(-10.56,-26.86))/vec2(4.49,2.29);
-        float spot=exp2(-1.74*dot(spillUv,spillUv));
+        float spot=exp2(-2.01*dot(spillUv,spillUv));
         float oldPlaster=.259+.874*smoothstep(.457,.816,.54*detail+.24*streak+.22*broad);
         col+=vec3(.132,.115,.071)*spot*oldPlaster;
       }
     }
+    if(m==0.&&roomFine>.0&&!shell&&p.y<2.8){
+      // Soft window streaks on polished walnut, interrupted by rough grain.
+      vec3 aperture=chapel?vec3(29.39,4.117,-7.55):vec3(-12.95,2.868,-29.12);
+      vec3 l=normalize(aperture-p);
+      vec3 r=reflect(-V,normalize(mix(n,N,.183)));
+      float coat=smoothstep(.502,.836,.43*streak+.57*detail);
+      float wax=pow(max(0.,dot(r,l)),34.)*.172+.021*pow(max(0.,dot(r,l)),5.);
+      float grazing=pow(1.-clamp(dot(n,V),0.,1.),4.)*.041;
+      float shine=(.74*wax+grazing*max(.0,dot(n,l)))*(.23+.77*coat);
+      shine*=1.-smoothstep(2.06,2.798,p.y);
+      col+=(chapel?vec3(1.,.581,.239):vec3(.85,.879,.724))*shine*roomFine;
+    }
     if(m==4.&&roomFine>.0){
-      vec3 r=reflect(-V,normalize(mix(n,N,.24)));
+      vec3 r=reflect(-V,normalize(mix(n,N,.106)));
       float gleam=pow(max(0.,dot(r,normalize(vec3(-.23,.52,-1.)))),15.);
       float rim=pow(1.-clamp(dot(n,V),0.,1.),4.);
-      col+=vec3(.82,.89,.73)*(.116*gleam+.054*rim)*roomFine;
+      col+=vec3(.82,.89,.73)*(.078*gleam+.046*rim)*roomFine;
+      if(!chapel&&p.z> -21.){
+        // Reflections of the two openings follow the glaze on the kettle.
+        vec2 north=p.xy+r.xy*min(28.,(29.18+p.z)/max(.01,-r.z));
+        vec2 east=p.zy+vec2(24.,0.)+r.zy*min(28.,(-4.4-p.x)/max(.01,r.x));
+        vec2 q=(north-vec2(-13.163,2.241))/vec2(1.933,2.522);
+        vec2 t=(east-vec2(.0,1.976))/vec2(2.34,2.396);
+        float a=exp2(-2.218*dot(q,q))*smoothstep(.0,.65,-r.z);
+        a+=.76*exp2(-1.937*dot(t,t))*smoothstep(.0,.65,r.x);
+        col+=vec3(.142,.147,.122)*a*(.53+.47*detail);
+      }
     }
     if(!shell && m!=20.) {
       if(chapel) {
@@ -339,14 +375,17 @@ const surface=`
         glow+=.029*air(p,vec3(24.547,6.383,-11.2),vec3(.906,.412,-.234),7.21,2.66);
         glow+=.021*air(p,vec3(16.71,2.374,-14.102),vec3(.627,.478,-.66),8.314,1.284);
         glow+=.041*air(p,vec3(22.116,1.917,-10.813),vec3(.836,.354,.266),6.941,2.917);
-        col+=vec3(1.,.521,.163)*glow;
+        // Forward scattering is brightest when looking into the rose and
+        // clear eastern lancet. Facing the west door reveals the pew grain.
+        float forward=smoothstep(-.21,.69,dot(-V,vec3(.932,.22,.289)));
+        col+=vec3(1.,.521,.163)*glow*(.146+.854*forward);
       } else {
-        float glow=.167*air(p,vec3(-12.855,2.638,-28.663),vec3(.14,.37,-.91),3.12,1.474);
+        float glow=.181*air(p,vec3(-12.855,2.638,-28.663),vec3(.14,.37,-.91),3.12,1.474);
         glow+=.116*air(p,vec3(-12.417,2.264,-27.558),vec3(-.669,.408,-.62),3.32,1.051);
         glow+=.027*air(p,vec3(-8.723,2.493,-28.277),vec3(.519,.498,-.693),3.91,1.634);
         float falloff=.29+.71*smoothstep(.15,2.17,p.y);
-        float angle=smoothstep(.841,.978,dot(-V,vec3(.889,.201,-.409)));
-        falloff*=.41+.59*angle;
+        float angle=smoothstep(.847,.976,dot(-V,vec3(.889,.201,-.409)));
+        falloff*=.259+.741*angle;
         if(m==8.&&p.z< -28.68&&p.z> -29.42)falloff*=.218;
         if(m==11.)falloff*=.57;
         col+=vec3(.993,.891,.688)*glow*falloff*mix(.19,1.,smoothstep(-34.,-29.,cameraPosition.z));
@@ -421,20 +460,24 @@ function surfaceMaterial(T,ctx){
     if(software)m.userData.softwareRoomAtlas=original;
   }
   m.name='Historic rooms · projected window light';
-  m.customProgramCacheKey=()=> 'quiet-rooms-v9';
+  m.customProgramCacheKey=()=> 'quiet-rooms-v10';
   m.onBeforeCompile=shader=>{
     shader.uniforms.chapelAtlas=atlas;
     shader.uniforms.roomLamp=m.userData.roomLamp;
     shader.uniforms.roomFine=m.userData.roomFine;
     shader.uniforms.roomWind=m.userData.roomWind;
     shader.uniforms.roomShadow=m.userData.roomShadow;
-    shader.vertexShader=common+'attribute float roomTile; attribute vec4 roomTrim; uniform vec2 roomWind;\n'+shader.vertexShader
+    shader.vertexShader=common+'attribute float roomTile; attribute vec2 roomTrim; uniform vec2 roomWind;\n'+shader.vertexShader
       .replace('#include <begin_vertex>',`
         #include <begin_vertex>
         // The clipped curtain hems share their breeze with the outdoor
         // leaves and the CPU renderer. Hooks and sewn top edges stay fixed.
-        vec4 trim=roomTrim*(1./2048.);
-        if(roomTile>5.5&&roomTile<6.5&&trim.x>0.){
+        // Signed extents: the sign of each dimension selects this corner.
+        vec2 ticks=abs(roomTrim);
+        vec2 size=(ticks+3.*max(ticks-16384.,0.))*(1./2048.);
+        vec4 trim=roomTrim.x==0.?vec4(1.,1.,2.,2.):vec4(size*step(.5,roomTrim),size);
+        if(roomTile==6.)trim=vec4(roomTrim.x*(1./2048.),mod(roomTrim.y,2.),floor(roomTrim.y*.5),0.);
+        if(roomTile==6.&&trim.x>0.){
           float phase=dot(position,vec3(.57,.11,.74)),t=roomWind.x;
           float d=((sin(phase+t*.93)+.36*sin(phase*2.1+t*2.38))*.084+.023)*trim.x*roomWind.y;
           transformed.xz+=vec2(d,-.37*d);
@@ -478,6 +521,9 @@ function geometryKit(T,group,material,software){
     if(software)layer(prev.name+' · solid',prev.detail,true);
     return prev;
   }
+  // Quantize only the physical width of a worn edge. The first 8 m
+  // retain 1/2048 m precision; longer beams use 1/512 m beyond that point.
+  const extent=d=>Math.max(1,Math.round(d<=8?d*2048:16384+(d-8)*512));
   function face(a,b,c,d,hex,m=TIMBER,tone=1){
     const u=sub(b,a),v=sub(d||c,a);
     const nr=cross(u,v), nl=len(nr);
@@ -490,10 +536,11 @@ function geometryKit(T,group,material,software){
     const vertices=d?[a,b,c,d]:[a,b,c];
     if(!software){
       if(d&&!a.normal&&(m===TIMBER||m===METAL||m===BRASS)){
-        const w=len(u),h=len(v);
-        active.trim.push(0,0,w,h,w,0,w,h,w,h,w,h,0,h,w,h);
-      }else if(m===FABRIC)for(const p of vertices)active.trim.push(p.flex||0,p.stitch||0,p.wrapped||0,0);
-      else for(const p of vertices)active.trim.push(1,1,2,2);
+        const w=extent(len(u)),h=extent(len(v));
+        active.trim.push(-w,-h,w,-h,w,h,-w,h);
+      }else if(m===FABRIC){
+        for(const p of vertices)active.trim.push(Math.round((p.flex||0)*2048),(p.stitch||0)+2*(p.wrapped||0));
+      }else for(const p of vertices)active.trim.push(0,0);
     }
     let color=colors.get(hex);
     if(!color){color=new T.Color(hex); colors.set(hex,color);}
@@ -587,9 +634,8 @@ function geometryKit(T,group,material,software){
     active=prev;
   }
   // Keep the vertex budget small without compromising the dark walnut
-  // gradients. Normalized ushort retains even a nearly black linear colour;
-  // trim widths use 1/2048 m fixed point (the longest member is 25.015 m).
-  // Positions and repeating UVs stay full precision for the software renderer.
+  // gradients. Normalized ushort retains even a nearly black linear colour.
+  // Positions and repeating UVs stay full precision on both renderers.
   function packed(values,dim,Type,scale,normalized=true){
     const data=new Type(values.length);
     for(let i=0;i<values.length;i++)data[i]=Math.round(values[i]*scale);
@@ -605,7 +651,7 @@ function geometryKit(T,group,material,software){
       geo.setAttribute('color',packed(b.c,3,Uint16Array,65535));
       geo.setAttribute('uv',new T.Float32BufferAttribute(b.uv,2));
       geo.setAttribute('roomTile',new T.Uint8BufferAttribute(b.m,1));
-      if(b.trim.length)geo.setAttribute('roomTrim',packed(b.trim,4,Uint16Array,2048,false));
+      if(b.trim.length)geo.setAttribute('roomTrim',new T.Int16BufferAttribute(b.trim,2));
       if(b.bends){
         const flex=new Uint8Array(b.m.length);
         for(let i=0;i<b.bends.length;i+=2)flex[b.bends[i]]=Math.round(255*b.bends[i+1]);
@@ -1519,6 +1565,174 @@ function sanctuary(api){
   }
 }
 
+// A hymn press with shallow catalogue drawers. Books rest on the shelves;
+// only the loose final volume in each row leans against the right stile.
+function hymnCupboard(api){
+  const {box,rod,face,book,candle,rand,pick,shadow,block,software}=api;
+  const shelf=i=>.2505+i*.421;
+  const strip=(a,b,c,d,z,col,m=BRASS)=>
+    face([a,b,z],[c,b,z],[c,d,z],[a,d,z],col,m);
+  const x0=10.318;
+  box(x0,1.228,-18.919,2.354,2.169,.145,0x44291d);
+  box(x0,.169,-18.573,2.417,.073,.829,0x5f3d28);
+  for(let i=0;i<6;i++)box(x0,shelf(i)-.0365,-18.581,2.366,.073,.779,0x70472c);
+  for(const x of [9.178,10.608,11.46]){
+    box(x,1.234,-18.542,.112,2.184,.743,0x69402c);
+    box(x,1.238,-18.161,.052,2.174,.025,0x845431);
+    if(!software){
+      for(const y of [.249,2.269])box(x,y,-18.149,.123,.068,.046,0x54301d);
+    }
+  }
+  box(x0,2.367,-18.562,2.456,.093,.891,0x603821);
+  box(x0,2.426,-18.571,2.48,.038,.921,0x915c35);
+  if(!software)for(const s of [-1,1]){
+    // Recessed end panels between the stiles on the exposed side.
+    const u=s>0?11.514:9.124;
+    for(const z of [-18.239,-18.824])box(u,1.24,z,.038,2.182,.069,0x714327);
+    for(const y of [.256,1.065,2.254])box(u,y,-18.531,.033,.061,.581,0x76452c);
+  }
+
+  const covers=[0x772d20,0x875630,0x623423,0x32433c,0x3b3330];
+  for(let i=0;i<4;i++){
+    const count=i===2?3:12;
+    for(let j=0;j<count;j++){
+      const h=rand(.196,.32),z=-18.288+rand(-.047,.062);
+      const cover=pick(covers),w=rand(.054,.081);
+      const angle=j===11?-.353:0,c=Math.cos(angle),s=Math.sin(angle);
+      const x=j===11?10.552-w*c*.5+h*s:9.289+j*.093;
+      const base=shelf(i)+Math.abs(s)*w*.5;
+      const depth=.171+h*.245;
+      const p=(u,v,t)=>[x+c*w*u*.5-s*h*v,base+s*w*u*.5+c*h*v,z-t*depth];
+      const rule=(a,b,q,r,col)=>face(p(a,b,-.006),p(q,b,-.006),p(q,r,-.006),p(a,r,-.006),col,PAPER);
+      const gold=(j+2*i)%3?0xb58748:0x9a6a34;
+      if(software){
+        box(...p(0,.5,.5),w,h,depth,cover,FABRIC,0,0,angle);
+      }else{
+        // Spine shoulders turn into the cover. The exposed head of the
+        // text block is ochre, inset between the two cloth boards.
+        for(const [a,b,q,r] of [[-.82,0,.82,0],[.82,0,1,.031],[1,.031,1,1],
+                                  [1,1,-1,1],[-1,1,-1,.031],[-1,.031,-.82,0]]){
+          face(p(a,0,b),p(q,0,r),p(q,1,r),p(a,1,b),cover,FABRIC);
+        }
+        face(p(-1,0,.031),p(-1,0,1),p(1,0,1),p(1,0,.031),cover,FABRIC);
+        face(p(-.82,1,0),p(.82,1,0),p(1,1,.031),p(-1,1,.031),cover,FABRIC);
+        for(const [u,v] of [[-1,-.82],[-.82,.82],[.82,1]]){
+          face(p(u,1,.031),p(v,1,.031),p(v,1,1),p(u,1,1),
+               v===.82?0xb2946d:cover,v===.82?PAPER:FABRIC);
+        }
+        if((2*i+j)%5!==0){
+          rule(-.816,.836,.816,.845,gold);
+          rule(-.714,.555,.714,.59,0x291e18);
+          rule(-.55,.707,.55,.721,gold);
+          rule(-.41,.664,.41,.677,gold);
+          // Faded volume numbers, alternating with a small diamond stamp.
+          const index=(i+j)%4;
+          if(index){
+            for(let k=0;k<index;k++){
+              const u=(k-(index-1)*.5)*.24;
+              rule(u-.047,.242,u+.047,.31,gold);
+            }
+          }else{
+            face(p(0,.223,-.006),p(.303,.278,-.006),p(0,.325,-.006),p(-.286,.278,-.006),gold,PAPER);
+          }
+        }
+      }
+      if((j+2*i)%5!==0||!software){
+        rule(-.82,.093,.82,.123,gold);
+        rule(-.82,.878,.82,.899,gold);
+      }
+    }
+  }
+
+  // Two rolled scores lie beside clothbound ledgers on the mostly empty shelf.
+  const y=shelf(2);
+  for(const [x,v,z,turn,w,d,h,col] of [
+    [9.863,y,-18.403,1.62,.26,.339,.059,0x784132],
+    [9.842,y+.059,-18.407,1.49,.222,.353,.054,0x30443a],
+    [9.811,y+.113,-18.387,1.737,.21,.331,.031,0x6d3624]
+  ]){
+    book(x,v,z,turn,w,d,h,col);
+    if(software)continue;
+    const c=Math.cos(turn),s=Math.sin(turn),u=-w*.5065;
+    const p=(a,b)=>[x+c*u+s*d*a,v+b*h,z-s*u+c*d*a];
+    for(const k of [-.424,-.389,.389,.424]){
+      face(p(k,.061),p(k+.015,.061),p(k+.015,.939),p(k,.939),0xb28949,PAPER);
+    }
+    const a=0x9b6b3b;
+    face(p(-.153,.647),p(.143,.647),p(.143,.747),p(-.153,.747),a,PAPER);
+    face(p(-.103,.361),p(.111,.361),p(.111,.475),p(-.103,.475),a,PAPER);
+  }
+  for(const [x,r,z] of [[10.299,.036,-18.229],[10.412,.048,-18.269]]){
+    const p=(t,a,b)=>[x+Math.cos(a)*b,y+r+Math.sin(a)*b,z+t];
+    const n=software?6:12,facets=software?9:n;
+    rod(p(-.433,0,0),p(-.004,0,0),r,r,0xad875f,PAPER,facets,false);
+    rod(p(-.169,0,0),p(-.138,0,0),r+.002,r+.002,0x772a21,FABRIC,facets,false);
+    for(let k=0;k<n;k++){
+      const a=k*TAU/n,b=(k+1)*TAU/n;
+      face(p(-.004,a,r),p(-.004,b,r),p(-.006,b,r*.361),p(-.006,a,r*.361),0x967144,PAPER);
+      face(p(-.006,a,r*.361),p(-.006,b,r*.361),p(-.04,0,0),null,0x463222,PAPER);
+      if(!software){
+        const edge=(t,q)=>p(-.003,t,r*(q+.193*t/TAU));
+        face(edge(a,.514),edge(b,.514),edge(b,.587),edge(a,.587),0x543a21,PAPER);
+      }
+    }
+  }
+  // A loose page is caught under a ledger and drapes over the edge.
+  const page=(u,v,z)=>[9.983+u-.107*v,y-v,z];
+  const band=(v,z,t,d)=>face(page(0,v,z),page(0,t,d),page(.221,t,d),page(.221,v,z),0xbca276,PAPER);
+  band(-.001,-18.419,-.001,-18.21);
+  band(-.001,-18.21,.008,-18.183);
+  band(.008,-18.183,.025,-18.171);
+  band(.025,-18.171,.194,-18.171);
+  band(.194,-18.171,.215,-18.16);
+  band(.215,-18.16,.228,-18.166);
+  const mark=(a,b,c,d,ink=0x5d462e)=>{
+    const p=(u,v)=>page(u,v,ink===0x362517?-18.1686:-18.169);
+    face(p(a,b),p(a,d),p(c,d),p(c,b),ink,PAPER);
+  };
+  for(const [v,notes] of [[.058,[3,2,4,0,-1,3,1]],[.142,[2,4,3,6,3,1,-1]]]){
+    for(let i=0;i<5;i++)mark(.019,v+i*.008,.2,v+i*.008+.0014);
+    for(let j=0;j<notes.length;j++){
+      const u=.042+.023*j,fy=v+.008+notes[j]*.004;
+      mark(u,fy,u+.01,fy+.006,0x362517);
+      mark(u+.008,fy-.021,u+.01,fy,0x362517);
+    }
+    if(!software)for(const u of [.019,.119,.198])mark(u,v,u+.0018,v+.032);
+  }
+  candle(10.785,shelf(3),-18.351,.18);
+  candle(11.087,shelf(3),-18.454,.109);
+  // A pair of shallow catalogue drawers and sliding brass label holders.
+  for(const k of [0,1]){
+    const x=11.031,y=shelf(2)+.087+k*.165,z=k?-18.152:-18.085;
+    box(x,y,z-.236,.697,.145,.457,0x482818);
+    box(x,y,z,.721,.153,.046,0x76472d);
+    strip(x-.105,y-.055,x+.105,y+.044,z+.025,0x9e733a);
+    strip(x-.077,y-.011,x+.077,y+.032,z+.027,0xc0a37a,PAPER);
+    box(x,y-.035,z+.039,.183,.017,.041,BRONZE,BRASS);
+    if(!software){
+      strip(x-.053,y+.012,x+.041,y+.016,z+.028,0x543321,PAPER);
+      strip(x-.047,y+.002,x+.027,y+.006,z+.028,0x523626,PAPER);
+      for(const s of [-1,1])rod([x+s*.093,y+.017,z+.025],[x+s*.093,y+.017,z+.03],.006,.004,0x543820,METAL,5);
+    }
+  }
+
+  // Door pivots at the left jamb; all hardware follows the hinge.
+  const angle=-.138,c=Math.cos(angle),s=Math.sin(angle);
+  const front=(u,v,d)=>[10.674+c*u+s*d,v,-18.143-s*u+c*d];
+  const slab=(u,v,d,w,h,b,col)=>box(...front(u,v,d),w,h,b,col,TIMBER,angle);
+  slab(.359,.64,-.016,.711,.803,.052,0x5b361f);
+  for(const u of [.047,.671])slab(u,.642,.012,.087,.804,.046,0x70432a);
+  for(const v of [.289,.989])slab(.358,v,.011,.554,.084,.043,0x784b2d);
+  for(const v of [.349,.93]){
+    const p=front(.004,v,.018);
+    rod(add(p,[0,-.055,0]),add(p,[0,.055,0]),.014,.014,BRONZE,BRASS,8);
+  }
+  rod(front(.644,.807,.029),front(.644,.807,.066),.024,.016,BRONZE,BRASS,8);
+  rod(front(.644,.807,.064),front(.644,.807,.078),.031,.024,0xb38a50,BRASS,9);
+  block(9.115,11.655,-19.167,-17.976);
+  shadow(10.423,.151,-18.578,1.872,1.082,.77);
+}
+
 function chapelContents(api){
   const {layer,box,rod,beam,face,block,shadow,halo,shaft,rand,pick,book,candle,fragments,cloth,strand}=api;
   layer('Chapel · walnut pews and rood screen',1);
@@ -1659,21 +1873,7 @@ function chapelContents(api){
   shadow(25,.979,-12,.109,.183,.677);
 
   layer('Chapel · hymn cupboard, ironwork and votives',2);
-  // Narrow drawers beneath a disused hymn cupboard on the left.
-  box(10.318,1.192,-18.755,2.354,2.099,.528,0x43281c);
-  for(let i=0;i<6;i++)box(10.318,.214+i*.421,-18.581,2.384,.073,.779,0x785033);
-  for(const x of [9.178,10.608,11.46])box(x,1.25,-18.539,.121,2.212,.749,0x745139);
-  for(let i=0;i<4;i++){
-    let count=i===2?3:12;
-    for(let j=0;j<count;j++){
-      const h=rand(.171,.32),x=9.314+j*.091;
-      const z=-18.241+rand(-.068,.068);
-      box(x,.261+i*.421+h*.5,z,.072,h,.22,pick([0x632e22,0x7e5434,0x533527,0x373f35,0x382d29]),FABRIC,0,0,rand(-.098,.091));
-    }
-  }
-  box(11.04,.794,-18.131,.812,1.177,.062,0x71442d,TIMBER,-.274);
-  block(9.115,11.655,-19.167,-17.976);
-  shadow(10.423,.151,-18.578,1.872,1.082,.77);
+  hymnCupboard(api);
   // Lanterns still hang from the beams, with the electrical feed broken.
   for(const x of [10.65,19.74,24.22]){
     const y=x===19.74?5.131:6.095;
@@ -2622,7 +2822,7 @@ function abandonedContents(api){
     }
     box(...hook,.049,.043,.037,0x705238,BRASS);
   }
-  api.print('Faded album · greenhouse, chapel, bridge','archive.webp',plates,printUv,0x62584c);
+  api.print('Faded album · greenhouse, chapel, bridge','archive.webp',plates,printUv,0x746654);
   // A floor lamp in the corner.
   const lamp=[-17.307,.147,-21.284],head=[-17.391,1.872,-21.359];
   rod(lamp,add(lamp,[0,.087,0]),.286,.206,0x5c422c,BRASS,10);

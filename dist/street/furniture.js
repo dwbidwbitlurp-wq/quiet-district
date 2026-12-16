@@ -6,17 +6,18 @@ const iron=0x383c39, brass=0x917349;
 
 function bin(b,r,x,z,yaw){
   // Slightly tapered, battered steel hopper with separate black moulded lids.
-  const forest=0x515d4e, dark=0x333834;
+  const forest=0x83937b, dark=0x565e55;
   const {width,depth}=aabb(x,z,1.942,1.29,yaw);
   b.area(x,z,width,depth,{source:'hopper'});
   b.at(x,.006,z,yaw,()=>{
     b.decal(1,0,.033,0,3.073,2.29);
     b.decal(0,-.044,.036,0,2.216,1.622);
     const front=[[-.86,.148,.552],[.86,.148,.552],[1.006,1.258,.706],[-1.006,1.258,.706]];
-    const rim=0x3e463f;
+    const rim=0x626e61;
     for(const dir of [0,PI]){
       b.at(0,0,0,dir,()=>{
-        b.face('metal',[0x333832,0x353934,forest,0x697565],front);
+        b.face('metal',[0x686752,0x545e52,forest,0x9ca08a],front,
+          front.map(([x,y])=>[x/2.15+(dir?.471:0),y/2.15+(dir?.732:0)]));
         if(!dir){
           // A bent strip of galvanised metal closes a previous split. Keep
           // the rivets clear of the two welded ribs underneath the creeper.
@@ -30,47 +31,63 @@ function bin(b,r,x,z,yaw){
           }
         }
         b.box('metal',rim,0,1.242,.709,2.088,.085,.081);
+        b.box('metal',0xada691,0,1.278,.747,2.033,.018,.019,17);
+        // Washed paint clings to the lip. The sides of the bearing plates
+        // still show bright metal where the lid scrapes the enamel.
+        for(const x of [-.806,-.574,.546,.808]){
+          b.box('flat',0x9b947e,x,1.237,.752,.032,.031,.013,17);
+        }
         for(const side of [-1,1]){
-          b.beam('metal',0x44463b,[side*.854,.176,.559],[side*1.004,1.235,.705],.084,.062);
-          b.beam('metal',0x414739,[side*.552,.26,.582],[side*.652,1.145,.696],.062,.051);
+          b.beam('metal',0x6a6d5f,[side*.854,.176,.559],[side*1.004,1.235,.705],.084,.062);
+          b.beam('metal',0x656c61,[side*.552,.26,.582],[side*.652,1.145,.696],.062,.051);
           b.at(side*.772,.074,.457,.176*side,()=>{
             b.tube('flat',0x20231d,[-.04,0,0],[.04,0,0],.082,.082,8,true);
             b.box('metal',0x554f3d,0,.046,0,.104,.113,.09);
           });
         }
-        b.box('metal',0x655b42,0,.221,.579,1.804,.089,.073);
+        b.box('metal',0x87795f,0,.221,.579,1.804,.089,.073);
         b.at(0,.708,.641,0,()=>{
           b.pane('ribbon',0x8c8167,-.371,.077,.003,.441,.755,tile(13));
           b.pane('ribbon',0x786852,.221,.137,.005,.775,.72,tile(6));
-          if(!dir)sign(b,10,.222,.124,.006,.492,.253,0xb7af8c,null);
+          if(!dir)sign(b,10,.222,.124,.006,.492,.253,0xd1c4a0,null);
+          else{
+            b.box('metal',0x9d8e74,.028,.107,.005,.668,.275,.032,31);
+            b.pane('plate',0xe8dfc7,.028,.107,.023,.656,.264,tile(12));
+            b.pane('ribbon',0xc6b899,-.332,-.119,.024,.241,.326,tile(0));
+          }
         },.138);
       });
     }
     for(const side of [-1,1]){
       b.at(0,0,0,side*PI*.5,()=>{
-        const tones=side<0?[0x8a8269,0xaaa384,0xe2dfc0,0xdedbc3]:[0x3e3a34,0x52493a,0x89806c,0x9a967e];
+        const tones=side<0?[0x8a8269,0xaaa384,0xe2dfc0,0xdedbc3]:[0x54534f,0x73684e,0x8c9579,0xaaa183];
         b.face('metal',tones,[[-.55,.148,.86],[.55,.148,.86],[.711,1.258,1.007],[-.711,1.258,1.007]],null,side<0?1.24:1);
         b.box('metal',rim,0,1.251,1.013,1.493,.078,.073);
-        b.box('metal',0x484831,0,.814,1.012,1.247,.241,.179,61);
-        b.box('flat',0x191c18,0,.825,1.108,1.097,.134,.019,1);
+        b.box('metal',0x6e6f56,0,.814,1.012,1.247,.241,.179,61);
+        b.box('flat',0x2a2e27,0,.825,1.108,1.097,.134,.019,1);
         for(const q of [-1,1]){
-          b.box('metal',0x78664a,q*.598,.822,1.098,.089,.279,.062);
-          b.beam('metal',0x55503a,[q*.414,.226,.903],[q*.547,1.172,1.028],.061,.072);
+          b.box('metal',0x8c7758,q*.598,.822,1.098,.089,.279,.062);
+          b.box('metal',0xae9b79,q*.583,.938,1.124,.083,.061,.014,17);
+          b.beam('metal',0x767352,[q*.414,.226,.903],[q*.547,1.172,1.028],.061,.072);
         }
       });
     }
+    for(const x of [-.853,-.179,.183,.856]){
+      b.box('metal',0x82775c,x,1.342,-.73,.112,.206,.066,31);
+      b.box('flat',0xc4b491,x,1.276,-.772,.034,.033,.019,3);
+    }
     b.floor('flat',0x171b17,0,1.23,0,2.017,1.408);
-    b.tube('metal',0x3a3529,[-1.04,1.423,-.714],[1.044,1.423,-.714],.041,.041,8);
+    b.tube('metal',0x5c513e,[-1.04,1.423,-.714],[1.044,1.423,-.714],.041,.041,8);
     for(const side of [-1,1]){
       const pitch=side<0?.075:.112;
       b.at(.512*side,1.413,-.715,0,()=>{
         b.box('metal',dark,0,0,.73,.996,.068,1.466);
         for(let i=0;i<5;i++){
           const xx=(i-2)*.188;
-          b.beam('metal',tint(0x444739,r(.78,1.17)),[xx,.038,.086],[xx,.038,1.36],.067,.037);
+          b.beam('metal',tint(0x747767,r(.78,1.17)),[xx,.038,.086],[xx,.038,1.36],.067,.037);
         }
-        b.box('flat',0x252721,0,-.028,1.459,.991,.087,.059);
-        b.box('metal',0x3d4132,0,.011,1.484,.334,.059,.078,61);
+        b.box('flat',0x4e5143,0,-.028,1.459,.991,.087,.059);
+        b.box('metal',0x737967,0,.011,1.484,.334,.059,.078,61);
       },pitch);
     }
     // Vines grow up from a gap between the lids, not through the steel body.

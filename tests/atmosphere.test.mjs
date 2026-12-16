@@ -82,6 +82,32 @@ test('foliage is deterministic, finite, indexed, bounded by quality, and can be 
   assert.equal(ctx.scene.children.length,0);
   assert.equal(ctx.colliders.filter(c=>c.source==='tree').length,0);
 });
+test('switching a phone to low releases shadow maps even when the requested size is unchanged',()=>{
+  const renderer={shadowMap:{},capabilities:{maxTextureSize:1024}};
+  const air=buildAtmosphere({THREE,renderer,scene:new THREE.Scene(),quality:'medium'});
+  const shadow=air.sun.shadow;
+  assert.equal(shadow.mapSize.x,1024);
+  let releases=0;
+  for(const key of ['map','mapPass']){
+    shadow[key]=new THREE.WebGLRenderTarget(1024,1024);
+    shadow[key].addEventListener('dispose',()=>releases++);
+  }
+  air.setQuality('medium');
+  assert.equal(releases,0);
+  air.setQuality('low');
+  assert.equal(shadow.map,null);
+  assert.equal(shadow.mapPass,null);
+  assert.equal(releases,2);
+  assert.equal(renderer.shadowMap.enabled,false);
+  shadow.needsUpdate=false;
+  air.setQuality('high');
+  assert.equal(renderer.shadowMap.enabled,true);
+  assert.equal(shadow.needsUpdate,true);
+  assert.equal(shadow.mapSize.x,1024,'still respects the device limit');
+  air.dispose();
+  assert.equal(releases,2);
+});
+
 test('all paths remain usable with tree colliders: both bypasses, all clues and the giraffe',()=>{
   const {ctx,air}=make('low');
   for(const x of [-6.42,7]){

@@ -124,9 +124,9 @@ export function makeSky(T, scene, sunlight,ctx) {
     update(t,local){
       u.time.value=t;
       u.airGold.value=local.chapel*.72+local.hall*.67;
-      // The wet street sits under a band of low stratus. The snowfields
-      // gradually emerge as the player reaches the open park.
-      const ridge=(.43+.58*local.park*(1-.82*local.mist))*(1-.78*local.street);
+      // Low clouds hang over the street and behind the glade. They soften
+      // the far snowfields without washing out the nearer glass and trees.
+      const ridge=(.43+.58*local.park)*(1-.78*Math.max(local.street,local.mist));
       u.ridgePresence.value=ridge;
       if(ctx?.software||ctx?.renderer?.software)adjustSoftwareRidge(ridge);
     },

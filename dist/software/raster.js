@@ -54,6 +54,59 @@ function project(p,i,f,near){
   p.stamp[i]=f.stamp;
 }
 
+// A detached photograph may see just a handful of texels across a
+// foreground leaf. Filter around texel centres, in premultiplied alpha:
+// transparent padding in the cutout atlas must not make a dark halo.
+function photoTexel(tex,tw,wm,hm,repeatS,repeatT,u,v) {
+  const x=Math.floor(u),y=Math.floor(v),fx=u-x,fy=v-y;
+  const x0=repeatS?x&wm:Math.max(0,Math.min(wm,x));
+  const x1=repeatS?(x+1)&wm:Math.max(0,Math.min(wm,x+1));
+  const y0=(repeatT?y&hm:Math.max(0,Math.min(hm,y)))*tw;
+  const y1=(repeatT?(y+1)&hm:Math.max(0,Math.min(hm,y+1)))*tw;
+  const a=tex[y0+x0],b=tex[y0+x1],c=tex[y1+x0],d=tex[y1+x1];
+  if(a===b&&b===c&&c===d)return a;
+  let p=(1-fx)*(1-fy),q=fx*(1-fy),s=(1-fx)*fy,t=fx*fy,alpha=255;
+  if((a&b&c&d)>>>24!==255){
+    p*=a>>>24;q*=b>>>24;s*=c>>>24;t*=d>>>24;
+    alpha=p+q+s+t;
+    if(alpha<.5)return 0;
+    const gain=1/alpha;
+    p*=gain;q*=gain;s*=gain;t*=gain;
+  }
+  const r=(a&255)*p+(b&255)*q+(c&255)*s+(d&255)*t;
+  const g=(a>>>8&255)*p+(b>>>8&255)*q+(c>>>8&255)*s+(d>>>8&255)*t;
+  const l=(a>>>16&255)*p+(b>>>16&255)*q+(c>>>16&255)*s+(d>>>16&255)*t;
+  return (alpha+.5)<<24|(l+.5)<<16|(g+.5)<<8|(r+.5)|0;
+}
+
+// Keep filtering and its perspective step outside the moving renderer.
+// A shutter can spend longer on fine detail than an interactive frame.
+function photoSpan(s,i,end,q,u,v,r,g,b){
+  const {f,mat,tex,tw,wm,hm,cut,kind,qx,ux,vx,rx,gx,bxg,flat,ar,ag,ab}=s;
+  const {depth,pixels,role}=f,{bias,repeatS,repeatT,depthWrite,transparent}=mat;
+  for(;i<end;i++,q+=qx,u+=ux,v+=vx,r+=rx,g+=gx,b+=bxg){
+    const z=q*bias;
+    if(z<=depth[i])continue;
+    const div=1/q;
+    const sample=photoTexel(tex,tw,wm,hm,repeatS,repeatT,u*div-.5,v*div-.5);
+    const coverage=sample>>>24;
+    if(coverage<cut)continue;
+    let red=(sample&255)*(flat?ar:r*div);
+    let green=(sample>>>8&255)*(flat?ag:g*div);
+    let blue=(sample>>>16&255)*(flat?ab:b*div);
+    if(transparent){
+      const alpha=coverage*mat.alpha/255;
+      if(alpha<.005)continue;
+      const dst=pixels[i],weight=mat.additive?1:1-alpha;
+      red=red*alpha+(dst&255)*weight;
+      green=green*alpha+(dst>>>8&255)*weight;
+      blue=blue*alpha+(dst>>>16&255)*weight;
+    }
+    if(depthWrite){depth[i]=z;role[i]=kind;}
+    pixels[i]=0xff000000|(round255(blue)<<16)|(round255(green)<<8)|round255(red);
+  }
+}
+
 function fragmentTriangle(f,mat,w,v,a,b,c,kind){
   const A=a*6,B=b*6,C=c*6;
   const ax=v[A],ay=v[A+1],bx=v[B],by=v[B+1],cx=v[C],cy=v[C+1];
@@ -83,7 +136,7 @@ function fragmentTriangle(f,mat,w,v,a,b,c,kind){
   const rx=flat?0:xB*dbr+xC*dcr,ry=flat?0:yB*dbr+yC*dcr;
   const gx=flat?0:xB*dbg+xC*dcg,gy=flat?0:yB*dbg+yC*dcg;
   const bxg=flat?0:xB*dbb+xC*dcb,byg=flat?0:yB*dbb+yC*dcb;
-  let tex=null,tw=0,th=0,wm=0,hm=0;
+  let tex=null,tw=0,th=0,wm=0,hm=0,detail=null;
   let uq=0,vq=0,ux=0,uy=0,vx=0,vy=0;
   let cut=mat.cutout;
   const pyramid=mat.texture;
@@ -108,6 +161,8 @@ function fragmentTriangle(f,mat,w,v,a,b,c,kind){
     const dbv=bv*th*qb-vq,dcv=cv*th*qc-vq;
     ux=xB*dbu+xC*dcu;uy=yB*dbu+yC*dcu;
     vx=xB*dbv+xC*dcv;vy=yB*dbv+yC*dcv;
+    if(f.still&&lod===0&&density<1)
+      detail={f,mat,tex,tw,wm,hm,cut,kind,qx,ux,vx,rx,gx,bxg,flat,ar,ag,ab};
   }
   const depth=f.depth,color=f.pixels,role=f.role;
   const bias=mat.bias,trans=mat.transparent,write=mat.depthWrite,opacity=mat.alpha;
@@ -135,6 +190,10 @@ function fragmentTriangle(f,mat,w,v,a,b,c,kind){
     }
     let u=uq+ux*dx+uy*dy,tv=vq+vx*dx+vy*dy;
     let red=ar*qa+rx*dx+ry*dy,green=ag*qa+gx*dx+gy*dy,blue=ab*qa+bxg*dx+byg*dy;
+    if(detail){
+      photoSpan(detail,i,end,q,u,tv,red,green,blue);
+      continue;
+    }
     for(;i<end;i++,q+=qx,u+=ux,tv+=vx,red+=rx,green+=gx,blue+=bxg) {
       const z=q*bias;
       if(z<=depth[i])continue;

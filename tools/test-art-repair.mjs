@@ -62,7 +62,7 @@ try{
   assert.equal(pending.length,maps.size);
   assert.equal(root.repairAssets(),maps.size);
   assert.equal(root.repairAssets(),0,'repair must be idempotent');
-  const transparent=['signs','marks','mesh','plates','shades'];
+  const transparent=['signs','marks','mesh','plates','shades','bills'];
   let disposed=0;
   for(const [id,map] of maps){
     assert(map.userData.streetPixel);

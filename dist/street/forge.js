@@ -60,6 +60,7 @@ const defs={
   asphalt:{map:'asphalt',u:6.25,v:6.25,normal:.8,rough:.79},
   soil:{map:'soil',u:5.7,v:5.7},
   sign:{map:'signs',double:true,cutout:.36},
+  bill:{map:'bills',double:true,cutout:.426,bias:-.51},
   ghost:{map:'signs',double:true,mask:true,bias:-.7,opacity:.446},
   marks:{map:'marks',double:true,cutout:.39,bias:-.7},
   ribbon:{map:'marks',double:true,mask:true,bias:-.64},
@@ -81,7 +82,7 @@ const fillColors={
   glass:'#53636a',windows:'#475861',skyline:'#8794a2',asphalt:'#858177',soil:'#81775c',
   canvas:'#e2d4b8',auto:'#d8cdb8',enamel:'#ded5cb',sidewall:'#343432',tread:'#363534',
   optics:'#b7ab91','park-reflection':'#73877c','street-reflection':'#a1a5a9',
-  'cross-reflection':'#98a19f',signs:null,marks:null,mesh:null,shades:null,plates:null
+  'cross-reflection':'#98a19f',signs:null,bills:null,marks:null,mesh:null,shades:null,plates:null
 };
 function supplyPixel(texture,id){
   if(texture.image||typeof document==='undefined'||!document.createElementNS)return;

@@ -4,7 +4,10 @@ import {random, clamp, smooth, TAU, RIDGE_ARC, RIDGE_TOP} from './math.js';
 // the clouds and snowy ridges independent of both camera motion and FPS.
 let cached,range,relief,stage=32;
 export function setSoftwareMountain(image){
-  if(!image||typeof document==='undefined'||range)return;
+  // The CPU renderer retains a reference to the baked sky across resizes.
+  // If the request exceeded the loading deadline, keep the working procedural
+  // range and its weather lookup rather than detaching them while walking.
+  if(!image||typeof document==='undefined'||range||cached)return;
   try{
     const canvas=document.createElement('canvas');
     const width=canvas.width=768,height=canvas.height=240;
@@ -12,7 +15,7 @@ export function setSoftwareMountain(image){
     g.imageSmoothingQuality='high';
     g.drawImage(image,0,0,width,height);
     const pixels=g.getImageData(0,0,width,height).data;
-    range={width,height,pixels};cached=null;relief=null;
+    range={width,height,pixels};
   }catch{
     // Keep the procedural skyline on a restricted canvas.
   }
@@ -115,5 +118,6 @@ export function bakeSky(){
     }
   }
   cached={width,height,pixels};relief=Uint32Array.from(changes);stage=32;
+  range=null; // The source is not sampled again once the weather lookup exists.
   return cached;
 }
