@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тихий район · Карты отражений</title>
+<style>
+  :root { color-scheme: dark; font: 16px/1.52 system-ui,sans-serif; background:#19251f; color:#f0f3e7 }
+  body { max-width:860px; padding:clamp(16px,5vw,60px); margin:auto }
+  header { letter-spacing:.15em; color:#bdd7ae; text-transform:uppercase; font-weight:650; font-size:.8rem }
+  h1 { font-size:clamp(1.7rem,5vw,2.4rem); line-height:1.14; margin:.6em 0 }
+  p { color:#cad7c8; max-width:67ch; margin:0 0 1.4rem }
+  code { overflow-wrap:anywhere; color:#e4edc7 }
+  button { font:inherit; font-weight:650; cursor:pointer; padding:.7rem 1.3rem; border:0; border-radius:.4rem;
+           background:#d5e8a7; color:#1e3826 }
+  button:disabled { opacity:.55; cursor:progress }
+  progress { display:block; width:100%; margin-top:1.7rem; height:.5rem; border:0; accent-color:#ccdcad }
+  output { display:block; margin:.7rem 0 1.6rem; color:#dae6c9 }
+  a { display:block; width:fit-content; color:#e1efa7; margin:.8rem 0; text-underline-offset:.2em }
+  a img { display:block; max-width:100%; max-height:190px; object-fit:contain; object-position:left; margin-bottom:.45rem }
+  small { color:#bccdbb }
+</style>
+<main>
+<header>Тихий район · Инструменты разработчика</header>
+<h1>Карты отражений</h1>
+<p>Инструмент снимает восемь панорам прямо в игровой сцене. Запустите его через HTTP из корня проекта в браузере с WebGL 2 и поддержкой записи WebP. Отправки данных на сервер нет.</p>
+<button type="button" id="make" disabled>Собрать карты</button>
+<progress id="progress" max="40" value="0" aria-label="Готовые кадры"></progress>
+<output id="status" role="status">Загрузка модуля…</output>
+<section id="files" aria-label="Готовые карты"></section>
+<small>Сохраните три файла под указанными именами в <code>dist/street/surfaces/</code> и обновите игру.</small>
+</main>
+<script type="module">
+import {renderProbes,PROBE_SIDE} from './probe-camera.mjs';
+const button=document.getElementById('make');
+const status=document.getElementById('status');
+const bar=document.getElementById('progress');
+const files=document.getElementById('files');
+const urls=[];
+async function image(name,w,h,rgb){
+  const element=document.createElement('canvas');
+  element.width=w;element.height=h;
+  const pen=element.getContext('2d',{alpha:false}),picture=pen.createImageData(w,h);
+  const bytes=picture.data;
+  for(let i=0,k=0;i<rgb.length;i+=3,k+=4){
+    bytes[k]=rgb[i];bytes[k+1]=rgb[i+1];bytes[k+2]=rgb[i+2];bytes[k+3]=255;
+  }
+  pen.putImageData(picture,0,0);
+  const blob=await new Promise(resolve=>element.toBlob(resolve,'image/webp',.91));
+  if(!blob||blob.type!=='image/webp')throw Error('Для записи WebP откройте инструмент в браузере с поддержкой этого формата.');
+  return {file:name+'-reflection.webp',w,h,blob};
+}
+function offer({file,w,h,blob}){
+  const a=document.createElement('a'),img=document.createElement('img');
+  const url=URL.createObjectURL(blob);
+  urls.push(url);a.href=url;a.download=file;img.src=url;img.alt='';
+  a.append(img,'Скачать '+file+' · '+w+'×'+h);files.append(a);
+}
+button.onclick=async()=>{
+  for(const url of urls)URL.revokeObjectURL(url);
+  urls.length=0;files.replaceChildren();
+  button.disabled=true;bar.value=0;
+  status.textContent='Подготовка улицы, парка и интерьеров…';
+  let gl;
+  try{
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=PROBE_SIDE;
+    gl=canvas.getContext('webgl2',{alpha:false,antialias:false,premultipliedAlpha:false});
+    if(!gl)throw Error('Браузер не создал контекст WebGL 2. Проверьте аппаратное ускорение.');
+    const ready=[];
+    await renderProbes({gl,canvas,save:async(...data)=>{ready.push(await image(...data))},
+      progress:(n,total)=>{
+        bar.max=total;bar.value=n;
+        status.textContent=n===total?'Обработка панорам…':'Кадр '+n+' из '+total;
+        return new Promise(resolve=>requestAnimationFrame(resolve));
+      }});
+    for(const entry of ready)offer(entry);
+    status.textContent='Готово. Выберите каждую карту, чтобы скачать её.';
+  }catch(error){
+    status.textContent='Не удалось собрать карты: '+error.message;
+  }finally{
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    button.disabled=false;
+  }
+};
+button.disabled=false;
+status.textContent='Готово к запуску.';
+</script>
+</html>

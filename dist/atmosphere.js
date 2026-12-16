@@ -1,0 +1,132 @@
+import {makeSky, makeMotes} from './atmosphere/sky.js';
+import {makeSound} from './atmosphere/sound.js';
+import {makeFlora} from './atmosphere/flora.js';
+import {loadFoliage} from './atmosphere/atlas.js';
+import {loadBark} from './atmosphere/wood.js';
+import {makeSwifts} from './atmosphere/swifts.js';
+import {clamp, localAir, smooth} from './atmosphere/math.js';
+
+export function buildAtmosphere(ctx) {
+  const {THREE:T,scene,camera,renderer} = ctx;
+  ctx.vegetation ??= [];
+  const qualityNames = ['low','medium','high'];
+  let quality, flora, done=false, visualClock=0, previousElapsed=0, mist=0;
+  const env = new T.HemisphereLight(0xbbc8c6,0x918572,1.85);
+  env.name='Небесный свет';
+  const sun = new T.DirectionalLight(0xffe0aa,2.2);
+  sun.name='Вечернее солнце';
+  const ray = new T.Vector3(34,31,-24);
+  sun.target.position.set(0,5,-16);
+  sun.position.copy(ray).multiplyScalar(2.15).add(sun.target.position);
+  env.position.set(0,1,0);
+  scene.add(env,sun,sun.target);
+  const oldBackground=scene.background, oldFog=scene.fog;
+  scene.background=new T.Color(0xe1dfe4);
+  const fog=scene.fog=new T.FogExp2(0xd8d8d5,.01675);
+  const fogDay=new T.Color(0xd8d8d5), fogPark=new T.Color(0xd6d9df);
+  const fogAmber=new T.Color(0xf4deb9), fogMist=new T.Color(0xe4e0dc);
+  const view=new T.Vector3(0,0,-1);
+  const shadow=sun.shadow;
+  Object.assign(shadow.camera,{left:-67, right:67, top:51,bottom:-51,near:1.2,far:206});
+  shadow.camera.updateProjectionMatrix();
+  shadow.normalBias=.038;
+  shadow.bias=-.0002;
+  shadow.radius=1.5;
+  shadow.autoUpdate=false;
+  shadow.needsUpdate=true;
+  const sky=makeSky(T,scene,ray,ctx);
+  const motes=makeMotes(T,scene);
+  const swifts=makeSwifts(ctx);
+  const atlas=loadFoliage(ctx);
+  const bark=loadBark(ctx);
+  const sound=makeSound(ctx);
+  if(renderer){
+    renderer.toneMapping=T.ACESFilmicToneMapping;
+    renderer.toneMappingExposure=1.15;
+    renderer.outputColorSpace=T.SRGBColorSpace;
+    if(renderer.shadowMap)renderer.shadowMap.type=T.PCFSoftShadowMap;
+  }
+  function setQuality(q='high') {
+    if(!qualityNames.includes(q))q='medium';
+    if(q===quality) return;
+    quality=q;
+    if(renderer?.shadowMap){
+      renderer.shadowMap.enabled=q!=='low';
+      const maxRes=renderer.capabilities?.maxTextureSize || 2048;
+      const res=Math.min(maxRes,q==='high'?2048:1024);
+      if(shadow.mapSize.x!==res){
+        if(shadow.map){shadow.map.dispose();shadow.map=null;}
+        shadow.mapSize.set(res,res);
+      }
+    }
+    sun.castShadow=q!=='low';
+    shadow.needsUpdate=true;
+    motes.setQuality(q);
+    swifts.setQuality(q);
+    flora?.setQuality(q);
+  }
+  setQuality(ctx.quality||'high');
+
+  // World components append plant anchors to ctx.vegetation during setup.
+  // Bake once, after all entrances, vehicle footprints and paths are known.
+  function finishWorld(){
+    if(done)return;
+    const made=makeFlora(ctx,atlas,bark);
+    flora=made;
+    flora.setQuality(quality);
+    shadow.needsUpdate=true;
+    done=true;
+  }
+  // Called before the first upload/CPU packing, after the loader deadline.
+  // Pending requests can still complete; keep the original Texture objects.
+  function repairAssets(){
+    for(const tex of [atlas,bark]){
+      if(tex&&(!tex.image?.width||!tex.image?.height))tex.userData?.softwareFallback?.();
+    }
+  }
+  function update(elapsed=0,dt=.0167) {
+    // Pausing wind must not teleport the canopy, pollen and clouds to a
+    // different pose. Camera-dependent culling and fog remain responsive.
+    if(Number.isFinite(elapsed)){
+      if(ctx.settings?.motion!==false)
+        visualClock=elapsed<previousElapsed?elapsed:visualClock+elapsed-previousElapsed;
+      previousElapsed=elapsed;
+    }
+    const t=visualClock;
+    const p=camera?.position||{x:0,z:32};
+    const a=localAir(p.x,p.z);
+    const inside=Math.max(a.hall,a.chapel);
+    // Bounce off the pale, rain-washed frontages. This does not alter the
+    // camera exposure selected by the player or the warm light indoors.
+    env.intensity=1.85+.28*a.street;
+    sun.intensity=2.2+.16*a.street;
+    // A bank of light mist sits across the far side of the opening. It
+    // thins as the player walks through or turns back toward the greenhouse.
+    if(a.clearing)camera?.getWorldDirection?.(view);
+    a.mist=mist=a.clearing*smooth(.18,.91,-view.z);
+    fog.color.copy(fogDay).lerp(fogPark,a.park).lerp(fogAmber,.42*inside).lerp(fogMist,a.mist);
+    fog.density=clamp(.01675-a.park*.0043+a.grove*.0039-inside*.0047+.021*a.mist,.008,.039);
+    sky.update(t,a);
+    motes.update(t,a);
+    swifts.update(t);
+    flora?.update(t,p,!!(sun.castShadow&&shadow.needsUpdate));
+    sound.update(a);
+  }
+  function dispose() {
+    scene.remove(env,sun,sun.target);
+    if(scene.fog===fog)scene.fog=oldFog;
+    scene.background=oldBackground;
+    shadow.dispose?.();
+    sky.dispose();motes.dispose();swifts.dispose();sound.dispose();
+    if(flora)flora.dispose();else {atlas.dispose();bark?.dispose();}
+  }
+  return {
+    finishWorld, repairAssets, update, setQuality, dispose,
+    unlockAudio:sound.unlockAudio, suspendAudio:sound.suspendAudio,
+    setVolume:sound.setVolume, playSound:sound.playSound,
+    sun, sky, fog, get flora(){return flora;},
+    get mist(){return mist;},
+    get brushTrail(){return flora?.brushTrail;},
+    refreshShadows(){shadow.needsUpdate=true;}
+  };
+}

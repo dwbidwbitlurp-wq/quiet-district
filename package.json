@@ -1,0 +1,20 @@
+{
+  "name": "quiet-district",
+  "description": "Тихий район: прогулка по заброшенному кварталу от первого лица",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\" \"engine-tests/*.test.mjs\" \"giraffe-source/*.test.mjs\"",
+    "verify": "node tests/verify-release.mjs --strict",
+    "check": "npm run verify && npm test",
+    "geometry": "node tests/solid-audit.mjs --deep",
+    "frames": "node tests/frames.mjs spawn alley chapel home pond arch giraffe"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "0.1.100",
+    "sharp": "0.35.6"
+  }
+}

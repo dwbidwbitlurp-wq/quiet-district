@@ -1,0 +1,107 @@
+/* A contact sheet in the darkroom. HUD and guide are outside the 3D canvas. */
+#game #open-album {
+  min-height:44px;background:rgba(11,17,14,.67);border-radius:3px;padding:.4rem .88rem;gap:.45rem;
+}
+#game #open-album svg{width:20px;height:20px;color:var(--gold)}
+#game #open-album:hover{background:#121c18}
+#album-sheet,#print-sheet{
+  color:var(--ivory);background:#121c18;box-shadow:0 15px 95px #0009;
+  width:fit-content;max-width:calc(100% - var(--left) - var(--right));border:none;border-radius:4px;
+  max-height:calc(100% - var(--top) - var(--bottom));padding:1rem;
+  pointer-events:auto;overscroll-behavior:contain;scrollbar-color:#ffffff60 transparent;scrollbar-width:thin;
+}
+#album-sheet::backdrop,#print-sheet::backdrop{background:rgba(3,8,7,.82)}
+#album-sheet{width:min(61rem,105svh);padding:clamp(1rem,3vw,2rem);background:linear-gradient(135deg,#223028,#101813)}
+#album-sheet p,#print-sheet p{margin:0;color:var(--dim)}
+.album-head{display:flex;align-items:center;gap:1rem}
+#album-title{margin:0;font:700 clamp(1.7rem,4.2svh,3rem)/1.1 Oswald,sans-serif;letter-spacing:-.03em;text-transform:uppercase}
+#album-count{color:var(--gold);font-size:1rem;font-weight:700;font-variant-numeric:tabular-nums}
+#game #album-close{margin-left:auto;background:transparent}
+#album-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.05rem 1.25rem;margin:1.4rem 0 1.2rem}
+#album-grid:empty{margin:0}
+#game #album-grid .album-card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.46rem .58rem;text-align:left;overflow:visible}
+#game .album-card .album-frame{display:grid;place-items:center;position:relative;grid-column:span 2;width:100%;aspect-ratio:1.65;overflow:hidden;background:rgba(2,7,5,.25);border:1px solid #bec5b752}
+#game #album-grid .album-card:is(.picked,:hover,:focus-visible) .album-frame{border-color:var(--gold)}
+#game #album-grid .album-card.picked{color:var(--gold)}
+.album-caption{font-weight:700;line-height:1.25;font-size:.95rem}
+.album-number{font-variant-numeric:tabular-nums;color:#e3c88e;font-size:.81rem;align-self:start;padding-top:.03rem}
+.album-thumb{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.album-card[data-page=meadow] .album-thumb{object-position:center 37%}
+.album-aperture{position:absolute;inset:13% 12%;display:grid;place-items:center}
+#game .album-aperture svg{width:92%;height:100%;position:absolute;color:#a6b690;opacity:.76}
+#game .album-card:is(.picked,:hover,:focus-visible) .album-aperture svg{opacity:1;color:#dfc795}
+.album-aperture::before,.album-aperture::after{content:"";position:absolute;top:0;bottom:0;width:9%;border:1px solid #91a28e44}
+.album-aperture::before{left:0;border-right:none}
+.album-aperture::after{right:0;border-left:none}
+#album-advice{font-size:.94rem;line-height:1.45;border-top:1px solid var(--line);padding-top:1rem;min-height:3.6em}
+#album-sheet #album-storage{font-size:.82rem;margin-top:.4rem;color:#b1bbaf}
+#print-sheet{min-width:min(26rem,100% - var(--left) - var(--right));text-align:center}
+#print-image{
+  display:block;margin:auto;object-fit:contain;max-height:calc(100svh - 14rem);
+  max-width:min(100%,1540px);-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto;
+}
+#print-footer{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:.64rem;padding-top:1rem}
+#print-details{display:flex;justify-content:center;align-items:baseline;gap:.5rem 1rem;flex-wrap:wrap}
+#print-place{font-weight:700}
+#print-format{font-size:.83rem;letter-spacing:.025em;color:var(--dim);font-variant-numeric:tabular-nums}
+#game #print-sheet .buttons{margin:0;gap:1.2rem;justify-content:center}
+#game #print-sheet .buttons button{min-height:44px}
+#game #print-album{color:var(--gold)}
+#game #print-album:hover{color:#ffe6b4}
+#print-save{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;background:var(--gold);color:var(--ink);font-weight:700;min-height:44px;padding:.65rem 1.1rem;border-radius:2px;touch-action:manipulation}
+#print-save:hover{background:#ffdf9a}
+#print-save:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+#print-sheet p{font-size:.84rem;max-width:48ch}
+#print-sheet #print-question{margin:0 auto .65rem}
+@media(min-height:501px) and (max-width:650px){
+  #album-sheet{padding:.91rem}
+  #album-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.9rem 1rem;margin:1rem 0}
+  .album-head{gap:.7rem}
+  .album-caption{font-size:.85rem}
+  #album-count{font-size:.9rem}
+  #album-advice{font-size:.87rem;padding-top:.7rem}
+  #album-sheet #album-storage{font-size:.78rem}
+}
+@media(max-width:600px){
+  #print-footer{gap:.45rem;padding-top:.7rem}
+  #print-sheet{padding:.75rem}
+  #print-image{max-height:calc(100svh - 16rem)}
+}
+@media(max-width:425px){
+  #game #print-sheet .buttons{gap:.68rem}
+  #print-details{flex-direction:column;gap:.08rem;align-items:center}
+  #print-format{font-size:.78rem}
+  #print-sheet p{font-size:.79rem}
+  #game #print-sheet .buttons button,#print-save{font-size:.87rem}
+  #print-save{padding:.55rem .74rem}
+  #game #open-album{font-size:.87rem;padding:.45rem .65rem}
+}
+@media(max-width:355px){
+  #album-title{font-size:1.55rem}
+  #album-count{font-size:.78rem}
+  #album-sheet{padding:.72rem}
+  .album-head{gap:.55rem}
+  .album-caption{font-size:.77rem}
+  .album-number{font-size:.69rem}
+  #game #album-grid .album-card{gap:.31rem .38rem}
+  #album-grid{gap:.73rem .75rem;margin:.75rem 0}
+  #album-advice{font-size:.8rem}
+  #album-sheet #album-storage{font-size:.73rem}
+}
+@media(max-height:500px){
+  #album-sheet{width:min(52rem,100%);padding:.6rem 1rem}
+  #album-title{font-size:1.52rem}
+  #album-grid{gap:.6rem .8rem;margin:.35rem 0 .65rem}
+  #game #album-grid .album-card{gap:.23rem .45rem}
+  #game .album-card .album-frame{aspect-ratio:auto;height:clamp(49px,17svh,82px)}
+  .album-caption{font-size:.82rem}
+  .album-number{font-size:.72rem}
+  #album-advice{padding-top:.48rem;min-height:0;font-size:.82rem}
+  #album-sheet #album-storage{margin-top:.25rem;font-size:.75rem}
+  #print-sheet{padding:.7rem}
+  #print-sheet[open]{display:grid;grid-template-columns:minmax(0,1fr) minmax(9rem,11rem);gap:0 1rem;align-items:center}
+  #print-image{max-height:calc(100svh - 4.5rem)}
+  #print-footer,#game #print-sheet .buttons{gap:.25rem;padding:0;flex-direction:column}
+  #print-details{flex-direction:column;gap:.18rem;align-items:center}
+  #print-sheet p{font-size:.77rem;margin:.32rem 0 0}
+}

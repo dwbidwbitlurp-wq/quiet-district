@@ -1,0 +1,8 @@
+* text=auto eol=lf
+# Preserve the exact bytes verified for the browser, including upstream licenses.
+dist/** -text
+*.woff binary
+*.woff2 binary
+*.webp binary
+*.png binary
+*.sh text eol=lf

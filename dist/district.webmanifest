@@ -1,0 +1,17 @@
+{
+  "name": "Тихий район",
+  "short_name": "Тихий район",
+  "lang": "ru",
+  "description": "Исследуйте заброшенный квартал от первого лица, найдите три вещи и доберитесь до парка.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#111815",
+  "theme_color": "#111815",
+  "icons": [
+    {"src":"./assets/crane-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"./assets/crane-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
+  ]
+}

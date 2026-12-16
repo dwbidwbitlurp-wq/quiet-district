@@ -1,0 +1,26 @@
+# The complete playable build in dist/ belongs in version control.
+node_modules/
+coverage/
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.env
+.env.*
+*.pem
+*.key
+.openai/
+.git-credentials
+__pycache__/
+*.pyc
+.venv/
+giraffe-source/work/
+output/
+frames/
+screenshots/
+*.zip
+*.tgz
+generated/

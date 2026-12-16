@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="ru" data-mode="title" data-loading="true">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111815">
+  <meta name="description" content="Прогулка от первого лица по городу, которому дождь вернул жизнь. Найдите три вещи, загляните в заброшенную часовню и доберитесь до парка.">
+  <title>Тихий район</title>
+  <meta name="application-name" content="Тихий район">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Тихий район">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="./district.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/crane-180.png">
+  <link rel="preload" as="image" type="image/webp" href="./assets/dawn-tall.webp" media="(max-aspect-ratio:4/5)" fetchpriority="high">
+  <link rel="icon" href="./assets/crane.svg" type="image/svg+xml">
+  <link rel="preload" href="./assets/Oswald_700Bold.woff" as="font" type="font/woff" crossorigin>
+  <link rel="preload" href="./assets/Manrope_400Regular.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="./engine/game.css">
+  <link rel="stylesheet" href="./engine/prints.css">
+  <link rel="modulepreload" href="./vendor/three.module.js">
+  <link rel="modulepreload" href="./engine/game.js">
+  <link rel="modulepreload" href="./street.js">
+  <link rel="modulepreload" href="./interiors.js">
+  <link rel="modulepreload" href="./atmosphere.js">
+  <link rel="modulepreload" href="./giraffe.js">
+  <link rel="modulepreload" href="./assets/giraffe/surface.js">
+  <link rel="modulepreload" href="./assets/giraffe/glove-surface.js">
+  <link rel="preload" as="image" type="image/webp" crossorigin href="./street/surfaces/signs.webp" fetchpriority="low">
+  <link rel="preload" as="image" type="image/webp" crossorigin href="./street/surfaces/marks.webp" fetchpriority="low">
+  <link rel="preload" as="image" type="image/webp" crossorigin href="./inside/wear.webp" fetchpriority="low">
+  <script type="module" src="./engine/main.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-crane" viewBox="0 0 48 38"><path fill="currentColor" stroke="none" d="M1 14 9 10 18 18 39 1 32 19 47 14 34 29 24 33 12 23 9 13Z"/><path stroke="#413926" stroke-width=".9" d="m9 12 15 20-6-14M32 19l-8 13 10-3m-10 3L39 2"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8c2.4 2.4 2.4 5.6 0 8m3-11c4.2 4.2 4.2 9.8 0 14"/></symbol>
+    <symbol id="i-muted" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+    <symbol id="i-window" viewBox="0 0 24 24"><path d="M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></symbol>
+    <symbol id="i-journal" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 2-2h12v17H6a2 2 0 0 1-1-2V5Zm0 13c0-1 .6-2 2-2h12M9 3v13m3-8h4m-4 3h3"/></symbol>
+    <symbol id="i-album" viewBox="0 0 24 24"><path d="M4 3v17h14V3zM8 3v17M18 7h3v14H8v-1M11 8h4m-4 3h4"/></symbol>
+    <symbol id="i-photo" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></symbol>
+    <symbol id="i-lamp" viewBox="0 0 24 24"><path d="m6 5 1 5 2 2v9h6v-9l2-2 1-5ZM8 10h8M8 2l1 1m3-2v2m4-1-1 1"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19"/></symbol>
+    <symbol id="i-hand" viewBox="0 0 24 24"><path d="M7 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v6-4a1.5 1.5 0 0 1 3 0v8c0 4-2 6-6 6-4 0-5-1-7-4l-3-5c0-1 1-2 2-1z"/></symbol>
+    <symbol id="i-crouch" viewBox="0 0 24 24"><circle cx="16" cy="5" r="2"/><path d="m13 8-7 6 9 1-3 6M6 14l-2 4h5m2-8 4 2h5"/></symbol>
+    <symbol id="i-run" viewBox="0 0 24 24"><circle cx="15" cy="4" r="2"/><path d="m4 10 4-3 5 1 3 4 4-1M13 8l-4 7-6 3m7-5 5 3 2 5"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12c6-9 14-9 20 0-6 9-14 9-20 0Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-tick" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  </svg>
+
+  <main id="game">
+    <picture id="dawn" aria-hidden="true">
+      <source media="(max-aspect-ratio:4/5)" srcset="./assets/dawn-tall.webp" type="image/webp">
+      <img alt="" src="./assets/dawn.webp" fetchpriority="high" decoding="async">
+    </picture>
+    <canvas id="world" aria-label="Город, вид от первого лица" tabindex="-1"></canvas>
+    <div id="vignette" aria-hidden="true"></div>
+    <div id="grain" aria-hidden="true"></div>
+    <div id="shade" aria-hidden="true"></div>
+    <dialog id="graphics-pause" aria-labelledby="graphics-title" aria-describedby="graphics-message">
+      <h2 class="panel-title" id="graphics-title" tabindex="-1" autofocus>Изображение прервалось</h2>
+      <p id="graphics-message" role="status"></p>
+      <div id="graphics-options" class="buttons" hidden>
+        <button id="retry-graphics" class="minor">Перезагрузить</button>
+        <button id="canvas-graphics" class="paper">Без ускорения</button>
+      </div>
+    </dialog>
+
+    <nav id="utilities" hidden class="icon-row" aria-label="Экран и звук">
+      <button class="ui-icon" id="sound" title="Отключить звук" aria-label="Отключить звук"><svg><use href="#i-sound"/></svg></button>
+      <button class="ui-icon" id="fullscreen" title="На весь экран" aria-label="На весь экран"><svg><use href="#i-full"/></svg></button>
+    </nav>
+
+    <section id="title" class="screen start-menu" aria-label="Главное меню">
+      <h1 class="wordmark"><span>Тихий</span> <span>район</span></h1>
+      <div id="loader" role="status" aria-live="polite">
+        <div class="loader-row"><span id="load-text">Загрузка улиц</span><span id="load-percent">0%</span></div>
+        <div class="loader-line"><i id="load-bar"></i></div>
+        <p class="loader-note">
+          <span>Жёлтые вещи укажут дорогу в парк.</span>
+          <a class="loader-retry" href="">Загрузка прервалась? Обновить страницу</a>
+        </p>
+      </div>
+      <nav class="menu" id="title-actions" aria-label="Действия" hidden>
+        <button id="start" data-primary>Начать игру</button>
+        <button id="restart" hidden>Новая игра</button>
+        <button data-open="settings">Настройки</button>
+        <button data-open="help">Управление</button>
+      </nav>
+      <div class="save-status" id="save-status" hidden></div>
+      <noscript>Включите JavaScript в браузере, чтобы запустить игру.</noscript>
+    </section>
+
+    <section id="pause" class="screen start-menu" aria-label="Пауза" hidden>
+      <p class="eyebrow" id="pause-area">Главная улица</p>
+      <h2 class="panel-title">Пауза</h2>
+      <nav class="menu" aria-label="Действия на паузе">
+        <button id="resume" data-primary>Продолжить</button>
+        <button data-open="journal">Полевой журнал</button>
+        <button data-open="photo">Фоторежим</button>
+        <button data-open="settings">Настройки</button>
+        <button data-open="help">Управление</button>
+        <button id="exit-game">Главное меню</button>
+      </nav>
+      <p class="save-status" id="pause-save"></p>
+    </section>
+
+    <section id="settings" class="screen panel" aria-label="Настройки" hidden>
+      <header class="panel-head"><h2 class="panel-title">Настройки</h2><button class="ui-icon" data-back aria-label="Закрыть настройки"><svg><use href="#i-x"/></svg></button></header>
+      <div class="tabs" role="tablist" aria-label="Разделы настроек">
+        <button role="tab" data-tab="video" aria-controls="video" aria-selected="true">Изображение</button>
+        <button role="tab" data-tab="controls" aria-controls="controls" aria-selected="false">Игра</button>
+        <button role="tab" data-tab="audio" aria-controls="audio" aria-selected="false">Звук</button>
+      </div>
+      <div class="scroller">
+        <div id="video" role="tabpanel">
+          <div class="quality-field">
+            <span class="label">Качество графики</span>
+            <div class="segmented" role="group" aria-label="Качество графики">
+              <button data-quality="low">Низкое</button>
+              <button data-quality="medium">Среднее</button>
+              <button data-quality="high">Высокое</button>
+            </div>
+            <p class="hint" id="quality-hint"></p>
+          </div>
+          <div class="control-list">
+            <label class="range">Угол обзора <output for="fov"></output><input aria-label="Угол обзора" id="fov" type="range" min="48" max="88" data-unit="°"></label>
+            <label class="range">Яркость <output for="exposure"></output><input aria-label="Яркость" id="exposure" type="range" min="65" max="145" data-unit="%"></label>
+            <label class="switch">Адаптивное разрешение <input id="autoResolution" type="checkbox"></label>
+            <label class="switch" id="lens-control" hidden><span id="lens-label">Киносвет и цветокоррекция</span> <input id="lens" type="checkbox"></label>
+            <label class="switch">Плёночное зерно <input id="grain-option" data-pref="grain" type="checkbox"></label>
+            <label class="switch">Ограничить до 30 кадров/с <input id="battery" type="checkbox"></label>
+            <label class="switch">Показывать частоту кадров <input id="fps" type="checkbox"></label>
+          </div>
+        </div>
+        <div id="controls" role="tabpanel" hidden>
+          <div class="control-list">
+            <label class="range">Чувствительность обзора <output for="sensitivity"></output><input aria-label="Чувствительность обзора" id="sensitivity" type="range" min="20" max="225" step="5" data-unit="%"></label>
+            <label class="switch">Инверсия по вертикали <input id="invertY" type="checkbox"></label>
+            <label class="switch">Покачивание камеры <input id="motion" type="checkbox"></label>
+            <label class="switch">Наведение камеры при встрече <input id="follow" type="checkbox"></label>
+            <label class="switch">Подсказки в мире <input id="hints" type="checkbox"></label>
+            <div class="mobile">
+              <label class="switch">Стик справа <input id="rightStick" type="checkbox"></label>
+              <label class="switch">Поворот стиком <input id="steering" type="checkbox" aria-describedby="steering-tip"></label>
+              <p class="hint" id="steering-tip">Для игры одним пальцем: отклоняйте стик в стороны, чтобы поворачивать вместо шага вбок.</p>
+            </div>
+            <label class="switch desktop">Захват указателя мыши <input id="lock" type="checkbox"></label>
+          </div>
+          <p class="hint desktop">Без захвата мыши зажмите левую кнопку и потяните, чтобы осмотреться.</p>
+        </div>
+        <div id="audio" role="tabpanel" hidden>
+          <div class="control-list">
+            <label class="range">Общая громкость <output for="master"></output><input aria-label="Общая громкость" id="master" type="range" min="0" max="100" data-unit="%"></label>
+            <label class="range">Звуки города <output for="ambience"></output><input aria-label="Звуки города" id="ambience" type="range" min="0" max="100" data-unit="%"></label>
+            <label class="range">Шаги и действия <output for="effects"></output><input aria-label="Шаги и действия" id="effects" type="range" min="0" max="100" data-unit="%"></label>
+          </div>
+          <button id="test-audio" class="minor">Проверить звук</button>
+        </div>
+      </div>
+      <footer class="buttons"><button id="reset-settings" class="minor">По умолчанию</button><button class="paper" data-back>Готово</button></footer>
+    </section>
+
+    <section id="help" class="screen panel" aria-label="Управление" hidden>
+      <header class="panel-head"><h2 class="panel-title">Управление</h2><button class="ui-icon" data-back aria-label="Закрыть управление"><svg><use href="#i-x"/></svg></button></header>
+      <div class="scroller">
+        <div class="keys desktop">
+          <div><span>Движение</span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>
+          <div><span>Обзор</span><span>Мышь или <kbd>←</kbd><kbd>→</kbd></span></div>
+          <div><span>Бег</span><kbd>Shift</kbd></div>
+          <div><span>Присесть / встать</span><kbd>C</kbd></div>
+          <div><span>Взаимодействие</span><kbd>E</kbd></div>
+          <div><span>Фонарик</span><kbd>F</kbd></div>
+          <div><span>Полевой журнал</span><kbd>M</kbd></div>
+          <div><span>Скрыть маршрут</span><kbd>X</kbd></div>
+          <div><span>Фоторежим</span><kbd>P</kbd></div>
+          <div><span>Пауза / назад</span><kbd>Esc</kbd></div>
+        </div>
+        <div class="keys mobile">
+          <div><span>Движение</span><span id="stick-name">Левый стик</span></div>
+          <div><span>Обзор</span><span id="look-side">Проведите справа</span></div>
+          <div><span>Бег</span><svg><use href="#i-run"/></svg></div>
+          <div><span>Присесть / встать</span><svg><use href="#i-crouch"/></svg></div>
+          <div><span>Взаимодействие</span><svg><use href="#i-hand"/></svg></div>
+          <div><span>Фонарик</span><svg><use href="#i-lamp"/></svg></div>
+          <div><span>Полевой журнал</span><svg><use href="#i-journal"/></svg></div>
+          <div><span>Пауза и фоторежим</span><svg><use href="#i-pause"/></svg></div>
+        </div>
+        <p class="hint">Ищите жёлтые вещи в заброшенных зданиях и переулке. В журнале есть карта района и подсказки. Идти можно в любом порядке.</p>
+      </div>
+      <footer class="buttons"><button class="paper" data-back>Назад</button></footer>
+    </section>
+
+    <section id="hud" hidden aria-label="Игра">
+      <div id="hud-top">
+        <button id="hud-journal" aria-keyshortcuts="M J" data-open="journal" aria-label="Открыть полевой журнал">
+          <svg><use href="#i-journal"/></svg>
+          <span id="goal-wrap"><span id="objective"></span><span id="goal-progress"></span></span>
+          <kbd class="desktop">M</kbd>
+        </button>
+        <div class="icon-row" id="hud-actions">
+          <button class="ui-icon" id="light" data-key="F" aria-keyshortcuts="F" title="Фонарик [F]" aria-label="Фонарик"><svg><use href="#i-lamp"/></svg></button>
+          <button class="ui-icon desktop" data-open="photo" data-key="P" aria-keyshortcuts="P" title="Фоторежим [P]" aria-label="Фоторежим"><svg><use href="#i-photo"/></svg></button>
+          <button class="ui-icon" id="hud-pause" data-key="Esc" aria-keyshortcuts="Escape" title="Пауза [Esc]" aria-label="Пауза"><svg><use href="#i-pause"/></svg></button>
+        </div>
+      </div>
+      <div id="hud-route" hidden>
+        <svg id="route-direction" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4.3 21 12 16.7 19.7 21Z" fill="currentColor" stroke="none"/></svg>
+        <span id="route-label"></span><span id="route-distance"></span>
+        <button id="route-cancel" aria-keyshortcuts="X" aria-label="Скрыть маршрут" title="Скрыть маршрут [X]"><svg><use href="#i-x"/></svg></button>
+      </div>
+      <div id="reticle" aria-hidden="true"></div>
+      <div id="marker" hidden aria-hidden="true"><i></i></div>
+      <button id="interact" aria-keyshortcuts="E Space" hidden><kbd class="desktop">E</kbd><svg class="mobile"><use href="#i-hand"/></svg><span></span></button>
+      <div id="district" aria-live="polite"></div>
+      <div id="intro-help" hidden>
+        <div class="desktop"><span><kbd>WASD</kbd> Идти</span><span><kbd>Shift</kbd> Бежать</span><span id="look-text">Мышь · Обзор</span><span><kbd>Esc</kbd> Пауза</span></div>
+        <div class="mobile" id="touch-tip">Слева ходите, справа осматривайтесь</div>
+      </div>
+      <div id="touch-controls" class="mobile">
+        <div id="joystick" aria-label="Стик движения" role="group"><div id="stick-thumb"></div></div>
+        <div id="stance">
+          <button class="ui-icon" id="run" aria-label="Бег"><svg><use href="#i-run"/></svg></button>
+          <button class="ui-icon" id="crouch" aria-label="Присесть"><svg><use href="#i-crouch"/></svg></button>
+        </div>
+      </div>
+    </section>
+
+    <section id="clue" class="screen evidence" hidden>
+      <article class="field-note">
+        <div class="note-text">
+          <div class="eyebrow" id="clue-counter"></div>
+          <h2 id="clue-name"></h2>
+          <p id="clue-story"></p>
+          <small id="clue-footnote"></small>
+        </div>
+        <div class="sketch" id="clue-sketch" aria-hidden="true"></div>
+      </article>
+      <div class="buttons"><button data-open="journal" class="minor">Открыть журнал</button><button id="close-clue" class="paper">Продолжить</button></div>
+    </section>
+    <section id="finale" class="screen" hidden>
+      <div class="eyebrow">Все три находки собраны</div>
+      <h2 class="panel-title">Жизнь вернулась</h2>
+      <p>Два маленьких рожка из детского рисунка показались над листвой.</p>
+      <div class="buttons"><button id="roam" class="paper">Гулять дальше</button><button data-open="photo" class="minor">Сделать фото</button></div>
+    </section>
+
+    <section id="photo" hidden aria-label="Фоторежим">
+      <header class="photo-head">
+        <span>Фоторежим</span>
+        <div class="icon-row">
+          <button class="minor" id="open-album"><svg><use href="#i-album"/></svg>Альбом</button>
+          <button class="ui-icon" id="end-photo" aria-label="Выйти из фоторежима"><svg><use href="#i-x"/></svg></button>
+        </div>
+      </header>
+      <div id="grid" aria-hidden="true"></div>
+      <dialog id="album-sheet" aria-labelledby="album-title">
+        <header class="album-head">
+          <h2 id="album-title">Фотоальбом</h2><span id="album-count"></span>
+          <button id="album-close" class="ui-icon" aria-label="Закрыть альбом"><svg><use href="#i-x"/></svg></button>
+        </header>
+        <div id="album-grid" role="group" aria-label="Места района"></div>
+        <p id="album-advice" role="status"></p>
+        <p id="album-storage"></p>
+      </dialog>
+      <dialog id="print-sheet" aria-label="Ваш снимок">
+        <img id="print-image" alt="Снимок в игре без интерфейса">
+        <div id="print-footer">
+          <div id="print-details"><span id="print-place"></span><span id="print-format"></span></div>
+          <div id="print-actions" class="buttons">
+            <button id="print-back" class="minor">Назад</button>
+            <button id="print-album" class="minor">В альбом</button>
+            <a id="print-save" download>Скачать JPG</a>
+          </div>
+          <div id="print-prompt" hidden>
+            <p id="print-question"></p>
+            <div class="buttons">
+              <button id="print-keep" class="minor">Отмена</button>
+              <button id="print-confirm" class="paper">Заменить</button>
+            </div>
+          </div>
+          <p id="print-message" role="status"></p>
+        </div>
+      </dialog>
+      <div id="photo-ctrl">
+        <label class="range">Обзор <output for="photo-fov"></output><input aria-label="Обзор в фоторежиме" id="photo-fov" type="range" min="18" max="104" value="60" data-unit="°"></label>
+        <label class="range">Свет <output for="photo-light"></output><input aria-label="Свет в фоторежиме" id="photo-light" type="range" min="50" max="180" value="100" data-unit="%"></label>
+        <button id="toggle-grid" class="minor" aria-pressed="false">Сетка</button>
+        <button id="capture" class="paper"><svg><use href="#i-photo"/></svg>Снять</button>
+      </div>
+    </section>
+
+    <section id="confirm" class="screen panel compact" hidden>
+      <h2 class="panel-title">Начать заново?</h2>
+      <p>Новая прогулка заменит текущее сохранение. Настройки и фотоальбом останутся.</p>
+      <div class="buttons"><button id="decline" class="minor">Отмена</button><button id="accept" class="paper">Начать заново</button></div>
+    </section>
+    <section id="error" class="screen panel compact" role="alert" hidden>
+      <h2 class="panel-title" id="error-title">Не удалось войти в город</h2>
+      <p id="error-text"></p>
+      <div class="buttons"><button id="retry-safe" class="minor" hidden>Без ускорения</button><button id="retry" class="paper">Повторить</button></div>
+    </section>
+    <div id="toast" role="status" aria-live="polite" hidden></div>
+    <output id="meter" hidden></output>
+  </main>
+</body>
+</html>
